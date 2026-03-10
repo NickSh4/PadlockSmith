@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "padlock-designer"
+version = "0.1.0"
+description = "Padlock Probe Designer for HybISS and SCRINSHOT"
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6>=6.5",
+    "biopython>=1.81",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "pytest-qt>=4.2"]
+
+[project.scripts]
+padlock-designer = "main:main"

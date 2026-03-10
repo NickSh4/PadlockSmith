@@ -1,0 +1,364 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 900" font-family="SF Pro Display, Segoe UI, Inter, Helvetica Neue, sans-serif">
+  <defs>
+    <!-- Glass effect gradient -->
+    <linearGradient id="glass_dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c1c28"/>
+      <stop offset="100%" stop-color="#0d0d12"/>
+    </linearGradient>
+    <linearGradient id="glass_card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222232"/>
+      <stop offset="100%" stop-color="#1c1c28"/>
+    </linearGradient>
+    <linearGradient id="accent_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a84ff"/>
+      <stop offset="100%" stop-color="#0071e3"/>
+    </linearGradient>
+    <linearGradient id="green_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#30d158"/>
+      <stop offset="100%" stop-color="#28a745"/>
+    </linearGradient>
+    <linearGradient id="purple_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#bf5af2"/>
+      <stop offset="100%" stop-color="#9b44c8"/>
+    </linearGradient>
+    <linearGradient id="orange_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff9f0a"/>
+      <stop offset="100%" stop-color="#e68a00"/>
+    </linearGradient>
+    <linearGradient id="teal_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64d2ff"/>
+      <stop offset="100%" stop-color="#4ab8e0"/>
+    </linearGradient>
+    <linearGradient id="red_grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff453a"/>
+      <stop offset="100%" stop-color="#d93025"/>
+    </linearGradient>
+    <filter id="shadow">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000" flood-opacity="0.3"/>
+    </filter>
+    <filter id="glow">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feColorMatrix values="0 0 0 0 0.04  0 0 0 0 0.52  0 0 0 0 1  0 0 0 0.4 0"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1100" height="900" fill="url(#glass_dark)" rx="16"/>
+
+  <!-- Title -->
+  <text x="550" y="42" text-anchor="middle" fill="#f5f5f7" font-size="22" font-weight="bold" letter-spacing="0.5">Padlock Probe Designer v3 — Architecture</text>
+  <text x="550" y="62" text-anchor="middle" fill="#6e6e73" font-size="12">Apple Glass UI • customtkinter • SCRINSHOT-style logging</text>
+
+  <!-- ═══════ UI LAYER (top) ═══════ -->
+  <rect x="30" y="80" width="1040" height="168" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="50" y="103" fill="#0a84ff" font-size="13" font-weight="bold">UI LAYER — ui_tk/</text>
+
+  <!-- app_window -->
+  <rect x="50" y="112" width="140" height="52" rx="10" fill="#131a2a" stroke="#0a84ff" stroke-width="1"/>
+  <text x="120" y="134" text-anchor="middle" fill="#f5f5f7" font-size="11" font-weight="bold">app_window.py</text>
+  <text x="120" y="152" text-anchor="middle" fill="#a1a1a6" font-size="9">CTk main + sidebar</text>
+
+  <!-- theme -->
+  <rect x="50" y="172" width="140" height="40" rx="10" fill="#131a2a" stroke="#0a84ff" stroke-width="1"/>
+  <text x="120" y="190" text-anchor="middle" fill="#f5f5f7" font-size="11" font-weight="bold">theme.py</text>
+  <text x="120" y="204" text-anchor="middle" fill="#a1a1a6" font-size="9">Glass dark/light palettes</text>
+
+  <!-- widgets -->
+  <rect x="50" y="218" width="140" height="24" rx="8" fill="#131a2a" stroke="#3a3a4a" stroke-width="0.5"/>
+  <text x="120" y="234" text-anchor="middle" fill="#a1a1a6" font-size="9">widgets.py — GlassCard, LogPanel…</text>
+
+  <!-- Step panels -->
+  <g transform="translate(210, 112)">
+    <rect width="118" height="42" rx="8" fill="#152040" stroke="#0a84ff" stroke-width="0.5"/>
+    <text x="59" y="18" text-anchor="middle" fill="#64d2ff" font-size="10">🧪</text>
+    <text x="59" y="34" text-anchor="middle" fill="#f5f5f7" font-size="10">step_setup</text>
+  </g>
+  <g transform="translate(340, 112)">
+    <rect width="118" height="42" rx="8" fill="#152040" stroke="#0a84ff" stroke-width="0.5"/>
+    <text x="59" y="18" text-anchor="middle" fill="#64d2ff" font-size="10">🧬</text>
+    <text x="59" y="34" text-anchor="middle" fill="#f5f5f7" font-size="10">step_genes</text>
+  </g>
+  <g transform="translate(470, 112)">
+    <rect width="118" height="42" rx="8" fill="#152040" stroke="#0a84ff" stroke-width="0.5"/>
+    <text x="59" y="18" text-anchor="middle" fill="#64d2ff" font-size="10">⚙️</text>
+    <text x="59" y="34" text-anchor="middle" fill="#f5f5f7" font-size="10">step_params</text>
+  </g>
+  <g transform="translate(600, 112)">
+    <rect width="118" height="42" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="0.5"/>
+    <text x="59" y="18" text-anchor="middle" fill="#30d158" font-size="10">▶️</text>
+    <text x="59" y="34" text-anchor="middle" fill="#f5f5f7" font-size="10">step_design</text>
+  </g>
+  <g transform="translate(730, 112)">
+    <rect width="118" height="42" rx="8" fill="#152040" stroke="#0a84ff" stroke-width="0.5"/>
+    <text x="59" y="18" text-anchor="middle" fill="#64d2ff" font-size="10">📊</text>
+    <text x="59" y="34" text-anchor="middle" fill="#f5f5f7" font-size="10">step_results</text>
+  </g>
+  <g transform="translate(860, 112)">
+    <rect width="118" height="42" rx="8" fill="#152040" stroke="#0a84ff" stroke-width="0.5"/>
+    <text x="59" y="18" text-anchor="middle" fill="#64d2ff" font-size="10">💾</text>
+    <text x="59" y="34" text-anchor="middle" fill="#f5f5f7" font-size="10">step_export</text>
+  </g>
+
+  <!-- Flow arrows between steps -->
+  <line x1="328" y1="133" x2="340" y2="133" stroke="#3a3a4a" stroke-width="1.5" marker-end="url(#arrowGrey)"/>
+  <line x1="458" y1="133" x2="470" y2="133" stroke="#3a3a4a" stroke-width="1.5"/>
+  <line x1="588" y1="133" x2="600" y2="133" stroke="#3a3a4a" stroke-width="1.5"/>
+  <line x1="718" y1="133" x2="730" y2="133" stroke="#3a3a4a" stroke-width="1.5"/>
+  <line x1="848" y1="133" x2="860" y2="133" stroke="#3a3a4a" stroke-width="1.5"/>
+
+  <!-- Step numbers in left column -->
+  <g transform="translate(210, 170)">
+    <rect width="768" height="50" rx="8" fill="#161620" stroke="#2a2a3a" stroke-width="0.5"/>
+    <text x="16" y="20" fill="#a1a1a6" font-size="10">Step flow:  Setup → Gene List → Parameters → Design Pipeline → Results → Export</text>
+    <text x="16" y="38" fill="#6e6e73" font-size="9">6-step wizard • lazy-loaded frames • sidebar navigation • dark/light theme toggle</text>
+  </g>
+
+  <!-- ═══════ PIPELINE ORCHESTRATOR (middle) ═══════ -->
+  <rect x="30" y="260" width="1040" height="195" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="50" y="283" fill="#30d158" font-size="13" font-weight="bold">PIPELINE ORCHESTRATOR — core/pipeline.py + core/logger.py</text>
+
+  <!-- Pipeline steps as connected boxes -->
+  <g transform="translate(50, 295)">
+    <!-- Step 1 -->
+    <rect width="120" height="56" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#30d158" font-size="10" font-weight="bold">Step 1</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">Fetch</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">sequences</text>
+    <!-- Arrow -->
+    <line x1="120" y1="28" x2="140" y2="28" stroke="#30d158" stroke-width="1.5"/>
+    <polygon points="138,24 146,28 138,32" fill="#30d158"/>
+  </g>
+
+  <g transform="translate(196, 295)">
+    <rect width="120" height="56" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#30d158" font-size="10" font-weight="bold">Step 2</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">Consensus</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">regions</text>
+    <line x1="120" y1="28" x2="140" y2="28" stroke="#30d158" stroke-width="1.5"/>
+    <polygon points="138,24 146,28 138,32" fill="#30d158"/>
+  </g>
+
+  <g transform="translate(342, 295)">
+    <rect width="120" height="56" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#30d158" font-size="10" font-weight="bold">Step 3</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">K-mer</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">index</text>
+    <line x1="120" y1="28" x2="140" y2="28" stroke="#30d158" stroke-width="1.5"/>
+    <polygon points="138,24 146,28 138,32" fill="#30d158"/>
+  </g>
+
+  <g transform="translate(488, 295)">
+    <rect width="120" height="56" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#30d158" font-size="10" font-weight="bold">Step 4</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">Design</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">probes</text>
+    <line x1="120" y1="28" x2="140" y2="28" stroke="#30d158" stroke-width="1.5"/>
+    <polygon points="138,24 146,28 138,32" fill="#30d158"/>
+  </g>
+
+  <g transform="translate(634, 295)">
+    <rect width="120" height="56" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#30d158" font-size="10" font-weight="bold">Step 5</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">Moldia</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">select</text>
+    <line x1="120" y1="28" x2="140" y2="28" stroke="#30d158" stroke-width="1.5"/>
+    <polygon points="138,24 146,28 138,32" fill="#30d158"/>
+  </g>
+
+  <g transform="translate(780, 295)">
+    <rect width="120" height="56" rx="8" fill="#2e2a18" stroke="#ffd60a" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#ffd60a" font-size="10" font-weight="bold">Step 6</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">BLAST</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">QC</text>
+    <line x1="120" y1="28" x2="140" y2="28" stroke="#ffd60a" stroke-width="1.5"/>
+    <polygon points="138,24 146,28 138,32" fill="#ffd60a"/>
+  </g>
+
+  <g transform="translate(926, 295)">
+    <rect width="120" height="56" rx="8" fill="#1e3028" stroke="#30d158" stroke-width="1"/>
+    <text x="60" y="22" text-anchor="middle" fill="#30d158" font-size="10" font-weight="bold">Step 7</text>
+    <text x="60" y="36" text-anchor="middle" fill="#f5f5f7" font-size="9">Assemble</text>
+    <text x="60" y="48" text-anchor="middle" fill="#a1a1a6" font-size="8">anchors+lbars</text>
+  </g>
+
+  <!-- Logger box -->
+  <g transform="translate(50, 365)">
+    <rect width="310" height="42" rx="8" fill="#222232" stroke="#bf5af2" stroke-width="1"/>
+    <text x="155" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">PipelineLogger</text>
+    <text x="155" y="32" text-anchor="middle" fill="#a1a1a6" font-size="8">┌─ boxed headers ─┐  ✓/✗ per-gene  │  summary tables  │  → file + UI callback</text>
+  </g>
+
+  <!-- PipelineResult -->
+  <g transform="translate(380, 365)">
+    <rect width="280" height="42" rx="8" fill="#222232" stroke="#64d2ff" stroke-width="1"/>
+    <text x="140" y="18" text-anchor="middle" fill="#64d2ff" font-size="10" font-weight="bold">PipelineResult</text>
+    <text x="140" y="32" text-anchor="middle" fill="#a1a1a6" font-size="8">candidates[] • genes_found • regions_by_gene • log_file • success</text>
+  </g>
+
+  <!-- Provenance -->
+  <g transform="translate(680, 365)">
+    <rect width="200" height="42" rx="8" fill="#222232" stroke="#ff9f0a" stroke-width="1"/>
+    <text x="100" y="18" text-anchor="middle" fill="#ff9f0a" font-size="10" font-weight="bold">ProvenanceMetadata</text>
+    <text x="100" y="32" text-anchor="middle" fill="#a1a1a6" font-size="8">version • hash • timestamp • genome build</text>
+  </g>
+
+  <!-- ═══════ CORE MODULES (bottom left) ═══════ -->
+  <rect x="30" y="468" width="500" height="210" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="50" y="491" fill="#bf5af2" font-size="13" font-weight="bold">CORE MODULES — core/</text>
+
+  <!-- Core module boxes -->
+  <g transform="translate(50, 500)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">designer.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">enumerate → filter → score</text>
+  </g>
+  <g transform="translate(210, 500)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">scoring.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">5 weighted sub-scores</text>
+  </g>
+  <g transform="translate(370, 500)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">regions.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">isoform consensus</text>
+  </g>
+
+  <g transform="translate(50, 554)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">tm.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">SantaLucia NN Tm</text>
+  </g>
+  <g transform="translate(210, 554)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">sequence.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">rev_comp, GC, validate</text>
+  </g>
+  <g transform="translate(370, 554)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">protocols.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">KOD / T4RNL2 / SCRINSHOT</text>
+  </g>
+
+  <g transform="translate(50, 608)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">restraints.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">Tm, GC, arm constraints</text>
+  </g>
+  <g transform="translate(210, 608)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">cache.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">BLAST result caching</text>
+  </g>
+  <g transform="translate(370, 608)">
+    <rect width="145" height="44" rx="8" fill="#2c1840" stroke="#bf5af2" stroke-width="0.5"/>
+    <text x="72" y="18" text-anchor="middle" fill="#bf5af2" font-size="10" font-weight="bold">controls.py</text>
+    <text x="72" y="34" text-anchor="middle" fill="#a1a1a6" font-size="8">control probe design</text>
+  </g>
+
+  <!-- ═══════ QC MODULES (bottom center-right) ═══════ -->
+  <rect x="545" y="468" width="245" height="150" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="565" y="491" fill="#ff453a" font-size="13" font-weight="bold">QC — qc/</text>
+
+  <g transform="translate(565, 500)">
+    <rect width="205" height="34" rx="8" fill="#2e1c20" stroke="#ff453a" stroke-width="0.5"/>
+    <text x="102" y="14" text-anchor="middle" fill="#ff453a" font-size="10" font-weight="bold">blast.py</text>
+    <text x="102" y="27" text-anchor="middle" fill="#a1a1a6" font-size="8">arm specificity check</text>
+  </g>
+  <g transform="translate(565, 542)">
+    <rect width="205" height="34" rx="8" fill="#2e1c20" stroke="#ff453a" stroke-width="0.5"/>
+    <text x="102" y="14" text-anchor="middle" fill="#ff453a" font-size="10" font-weight="bold">kmer.py</text>
+    <text x="102" y="27" text-anchor="middle" fill="#a1a1a6" font-size="8">KmerIndex uniqueness prefilter</text>
+  </g>
+  <g transform="translate(565, 582)">
+    <rect width="205" height="26" rx="8" fill="#2e1c20" stroke="#3a3a4a" stroke-width="0.5"/>
+    <text x="102" y="17" text-anchor="middle" fill="#a1a1a6" font-size="9">structure.py — secondary structure</text>
+  </g>
+
+  <!-- ═══════ ADAPTERS (bottom right) ═══════ -->
+  <rect x="805" y="468" width="265" height="150" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="825" y="491" fill="#64d2ff" font-size="13" font-weight="bold">ADAPTERS — adapters/</text>
+
+  <g transform="translate(825, 500)">
+    <rect width="225" height="34" rx="8" fill="#121a28" stroke="#64d2ff" stroke-width="0.5"/>
+    <text x="112" y="14" text-anchor="middle" fill="#64d2ff" font-size="10" font-weight="bold">ncbi.py</text>
+    <text x="112" y="27" text-anchor="middle" fill="#a1a1a6" font-size="8">NCBI RefSeq via Entrez</text>
+  </g>
+  <g transform="translate(825, 542)">
+    <rect width="225" height="34" rx="8" fill="#121a28" stroke="#64d2ff" stroke-width="0.5"/>
+    <text x="112" y="14" text-anchor="middle" fill="#64d2ff" font-size="10" font-weight="bold">ensembl.py</text>
+    <text x="112" y="27" text-anchor="middle" fill="#a1a1a6" font-size="8">Ensembl REST API</text>
+  </g>
+  <g transform="translate(825, 582)">
+    <rect width="225" height="34" rx="8" fill="#121a28" stroke="#64d2ff" stroke-width="0.5"/>
+    <text x="112" y="14" text-anchor="middle" fill="#64d2ff" font-size="10" font-weight="bold">local_fasta.py</text>
+    <text x="112" y="27" text-anchor="middle" fill="#a1a1a6" font-size="8">local FASTA files</text>
+  </g>
+
+  <!-- ═══════ DATA + EXPORT (bottom) ═══════ -->
+  <rect x="30" y="690" width="530" height="100" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="50" y="713" fill="#ff9f0a" font-size="13" font-weight="bold">DATA MODELS — data/</text>
+
+  <g transform="translate(50, 722)">
+    <rect width="240" height="46" rx="8" fill="#2e2a18" stroke="#ff9f0a" stroke-width="0.5"/>
+    <text x="120" y="16" text-anchor="middle" fill="#ff9f0a" font-size="10" font-weight="bold">models.py</text>
+    <text x="120" y="30" text-anchor="middle" fill="#a1a1a6" font-size="8">Protocol • ProbeTarget • ProbeCandidate</text>
+    <text x="120" y="42" text-anchor="middle" fill="#a1a1a6" font-size="8">ActiveRestraints • ANCHORS • QCReport</text>
+  </g>
+  <g transform="translate(310, 722)">
+    <rect width="230" height="46" rx="8" fill="#2e2a18" stroke="#ff9f0a" stroke-width="0.5"/>
+    <text x="115" y="16" text-anchor="middle" fill="#ff9f0a" font-size="10" font-weight="bold">project_io.py</text>
+    <text x="115" y="30" text-anchor="middle" fill="#a1a1a6" font-size="8">save/load JSON projects</text>
+    <text x="115" y="42" text-anchor="middle" fill="#a1a1a6" font-size="8">project state serialization</text>
+  </g>
+
+  <!-- EXPORT -->
+  <rect x="575" y="690" width="495" height="100" rx="14" fill="url(#glass_card)" stroke="#2a2a3a" stroke-width="1" filter="url(#shadow)"/>
+  <text x="595" y="713" fill="#ffd60a" font-size="13" font-weight="bold">EXPORT — export/</text>
+
+  <g transform="translate(595, 722)">
+    <rect width="145" height="46" rx="8" fill="#2e2a18" stroke="#ffd60a" stroke-width="0.5"/>
+    <text x="72" y="16" text-anchor="middle" fill="#ffd60a" font-size="10" font-weight="bold">csv_export.py</text>
+    <text x="72" y="30" text-anchor="middle" fill="#a1a1a6" font-size="8">CSV / TSV output</text>
+    <text x="72" y="42" text-anchor="middle" fill="#a1a1a6" font-size="8">all probe fields</text>
+  </g>
+  <g transform="translate(755, 722)">
+    <rect width="145" height="46" rx="8" fill="#2e2a18" stroke="#ffd60a" stroke-width="0.5"/>
+    <text x="72" y="16" text-anchor="middle" fill="#ffd60a" font-size="10" font-weight="bold">idt_export.py</text>
+    <text x="72" y="30" text-anchor="middle" fill="#a1a1a6" font-size="8">IDT order sheet</text>
+    <text x="72" y="42" text-anchor="middle" fill="#a1a1a6" font-size="8">ready-to-order format</text>
+  </g>
+  <g transform="translate(915, 722)">
+    <rect width="130" height="46" rx="8" fill="#2e2a18" stroke="#ffd60a" stroke-width="0.5"/>
+    <text x="65" y="16" text-anchor="middle" fill="#ffd60a" font-size="10" font-weight="bold">FASTA</text>
+    <text x="65" y="30" text-anchor="middle" fill="#a1a1a6" font-size="8">probe sequences</text>
+    <text x="65" y="42" text-anchor="middle" fill="#a1a1a6" font-size="8">with metadata</text>
+  </g>
+
+  <!-- ═══════ TESTS badge ═══════ -->
+  <rect x="30" y="802" width="1040" height="36" rx="10" fill="#161620" stroke="#2a2a3a" stroke-width="0.5"/>
+  <text x="550" y="824" text-anchor="middle" fill="#30d158" font-size="11" font-weight="bold">tests/ — 71 unit tests  •  8 test modules  •  test_designer  test_scoring  test_tm  test_kmer  test_sequence  test_restraints  test_cache</text>
+
+  <!-- ═══════ Connection arrows (UI → Pipeline) ═══════ -->
+  <line x1="660" y1="154" x2="660" y2="260" stroke="#30d158" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="668" y="210" fill="#30d158" font-size="8">run_pipeline()</text>
+
+  <!-- Pipeline → Core -->
+  <line x1="280" y1="455" x2="280" y2="468" stroke="#bf5af2" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+  <!-- Pipeline → QC -->
+  <line x1="668" y1="455" x2="668" y2="468" stroke="#ff453a" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+  <!-- Pipeline → Adapters -->
+  <line x1="938" y1="351" x2="938" y2="468" stroke="#64d2ff" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+  <!-- Core → Data -->
+  <line x1="280" y1="665" x2="280" y2="690" stroke="#ff9f0a" stroke-width="1.5" stroke-dasharray="4,3"/>
+
+  <!-- File count badge -->
+  <rect x="935" y="845" width="135" height="24" rx="6" fill="#131a2a" stroke="#0a84ff" stroke-width="0.5"/>
+  <text x="1002" y="861" text-anchor="middle" fill="#0a84ff" font-size="9" font-weight="bold">60 Python files • 11 modules</text>
+
+  <!-- Version -->
+  <text x="50" y="862" fill="#3a3a4a" font-size="9">Padlock Probe Designer v3 • customtkinter + Apple Glass UI • Python 3.10+</text>
+</svg>
