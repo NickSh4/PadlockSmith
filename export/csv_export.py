@@ -64,7 +64,10 @@ def _candidate_row(c: ProbeCandidate) -> list:
 
 
 def export_csv(candidates: list[ProbeCandidate], path: str | Path, delimiter: str = ","):
-    with open(path, "w", newline="") as f:
+    # Plain UTF-8, no BOM. (utf-8-sig was nice for Excel but the BOM
+    # character glues itself onto the first column header for any
+    # programmatic reader using the default UTF-8 codec.)
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, delimiter=delimiter)
         w.writerow(COLUMNS)
         for c in candidates:

@@ -1,0 +1,67 @@
+# ──────────────────────────────────────────────────────────────
+# Endothelial cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Human Cell Atlas
+# Species: Homo sapiens
+# ──────────────────────────────────────────────────────────────
+
+category: endothelial
+species: "Homo sapiens"
+
+cell_types:
+
+  vascular_endothelial:
+    label: "Vascular endothelial"
+    aliases: ["BEC", "Blood endothelial"]
+    markers:
+      - PECAM1
+      - CDH5
+      - VWF
+      - ERG
+      - FLT1
+      - KDR
+    mutations: []
+
+  lymphatic_endothelial:
+    label: "Lymphatic endothelial"
+    aliases: ["LEC"]
+    markers:
+      - PROX1
+      - LYVE1
+      - FLT4
+      - PDPN
+      - CCL21
+    mutations: []
+
+  arterial_endothelial:
+    label: "Arterial endothelial"
+    aliases: []
+    markers:
+      - GJA5
+      - HEY1
+      - EFNB2
+      - DLL4
+      - SOX17
+      - BMX
+    mutations: []
+
+  venous_endothelial:
+    label: "Venous endothelial"
+    aliases: []
+    markers:
+      - ACKR1
+      - NR2F2
+      - EPHB4
+      - SELE
+      - CLU
+    mutations: []
+
+  tip_cell:
+    label: "Tip cell"
+    aliases: ["Angiogenic tip cell"]
+    markers:
+      - CXCR4
+      - APLN
+      - ESM1
+      - PGF
+      - ANGPT2
+    mutations: []

@@ -7,7 +7,7 @@ import copy
 import hashlib
 import json
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "1.0.0"
 
 
 # ── Species Registry ────────────────────────────────────────
@@ -145,6 +145,7 @@ class ScoringWeights:
     junction_quality: float = 0.25
     specificity: float = 0.20
     structure: float = 0.10
+    accessibility: float = 0.05
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -163,6 +164,7 @@ class ProbeScore:
     junction_quality: float = 0.0
     specificity: float = 0.0
     structure: float = 0.0
+    accessibility: float = 0.0
     total: float = 0.0
 
     def to_dict(self) -> dict:
@@ -311,6 +313,18 @@ class RestraintsProfile:
     tm_max: float = 72.0
     tm_delta_max: float = 5.0
 
+    # Buffer conditions used for the Tm calculation.
+    #
+    # These MUST match the hybridisation buffer the probes will actually be
+    # used in — Tm thresholds are meaningless without them. A 20-mer at 50%
+    # GC melts at ~56 C in 50 mM Na+ but ~64 C in 2xSSC (~300 mM Na+), so a
+    # Tm window specified for one salt condition is unreachable in the other.
+    # Previously these were undeclared and silently defaulted to 50 mM,
+    # which made the SOP Tm/GC windows mutually unsatisfiable.
+    na_conc: float = 0.05      # molar Na+ (0.30 ~= 2xSSC)
+    mg_conc: float = 0.0       # molar Mg2+
+    oligo_conc: float = 200e-9  # molar probe concentration
+
     # Composition
     gc_min: float = 0.30
     gc_max: float = 0.65
@@ -324,9 +338,9 @@ class RestraintsProfile:
     # KOD specific
     kod_purine_at_minus1: str = "prefer"
 
-    # T4RNL2 specific
-    t4rnl2_rna_tail_min: int = 2
-    t4rnl2_rna_tail_max: int = 3
+    # T4RNL2 specific (legacy — now uses single rN like KOD)
+    t4rnl2_rna_tail_min: int = 1
+    t4rnl2_rna_tail_max: int = 1
 
     # BLAST QC
     blast_identity_threshold: float = 85.0

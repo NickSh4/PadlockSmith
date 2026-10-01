@@ -12,7 +12,7 @@ def export_idt_order(candidates: list[ProbeCandidate], path: str | Path):
     KOD/T4RNL2 -> Ultramer RNA Oligo
     SCRINSHOT -> DNA Ultramer
     """
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["Name", "Sequence", "Scale", "Purification",
                      "Product Type", "Is Control", "Restraints Hash"])

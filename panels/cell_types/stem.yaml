@@ -1,0 +1,81 @@
+# ──────────────────────────────────────────────────────────────
+# Stem / Progenitor cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Human Cell Atlas
+# Species: Homo sapiens
+# ──────────────────────────────────────────────────────────────
+
+category: stem
+species: "Homo sapiens"
+
+cell_types:
+
+  hematopoietic_stem:
+    label: "Hematopoietic stem cell"
+    aliases: ["HSC"]
+    markers:
+      - CD34
+      - KIT
+      - THY1
+      - PROM1
+      - CRHBP
+      - HLF
+    mutations: []
+
+  intestinal_stem:
+    label: "Intestinal stem cell"
+    aliases: ["ISC", "Lgr5+ stem cell"]
+    markers:
+      - LGR5
+      - ASCL2
+      - OLFM4
+      - SMOC2
+      - SOX9
+      - RGMB
+    mutations: []
+
+  transit_amplifying:
+    label: "Transit-amplifying cell"
+    aliases: ["TA cell"]
+    markers:
+      - MKI67
+      - TOP2A
+      - PCNA
+      - STMN1
+      - HMGB2
+      - UBE2C
+    mutations: []
+
+  airway_basal_stem:
+    label: "Airway basal stem cell"
+    aliases: ["Airway progenitor"]
+    markers:
+      - KRT5
+      - TP63
+      - NGFR
+      - KRT15
+      - ITGA6
+      - DLK2
+    mutations: []
+
+  satellite_cell:
+    label: "Satellite cell"
+    aliases: ["Muscle stem cell"]
+    markers:
+      - PAX7
+      - MYF5
+      - CALCR
+      - CD82
+      - SDC4
+    mutations: []
+
+  neural_progenitor:
+    label: "Neural progenitor"
+    aliases: ["NPC"]
+    markers:
+      - SOX2
+      - NES
+      - PAX6
+      - HES1
+      - VIM
+      - FABP7
+    mutations: []

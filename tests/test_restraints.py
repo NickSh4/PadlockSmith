@@ -41,16 +41,16 @@ def test_active_reset():
 
 
 def test_safety_t4rnl2_tail_max():
-    p = RestraintsProfile(protocol=Protocol.T4RNL2, t4rnl2_rna_tail_max=4)
+    p = RestraintsProfile(protocol=Protocol.T4RNL2, t4rnl2_rna_tail_max=2)
     active = build_active(p)
-    with pytest.raises(SafetyError, match="cannot exceed 3"):
+    with pytest.raises(SafetyError, match="cannot exceed 1"):
         validate_safety(active, Protocol.T4RNL2)
 
 
 def test_safety_t4rnl2_tail_min():
-    p = RestraintsProfile(protocol=Protocol.T4RNL2, t4rnl2_rna_tail_min=1)
+    p = RestraintsProfile(protocol=Protocol.T4RNL2, t4rnl2_rna_tail_min=0)
     active = build_active(p)
-    with pytest.raises(SafetyError, match="at least 2"):
+    with pytest.raises(SafetyError, match="single terminating rN"):
         validate_safety(active, Protocol.T4RNL2)
 
 

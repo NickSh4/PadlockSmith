@@ -1,0 +1,171 @@
+# ──────────────────────────────────────────────────────────────
+# Immune cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Human Cell Atlas
+# Species: Homo sapiens (gene symbols are HGNC-approved)
+# ──────────────────────────────────────────────────────────────
+
+category: immune
+species: "Homo sapiens"
+
+cell_types:
+
+  # ── T cells ──────────────────────────────────────────────────
+
+  cd4_t_cell:
+    label: "CD4+ T cell"
+    aliases: ["T helper cell", "Th cell"]
+    markers:
+      - CD4
+      - IL7R
+      - TCF7
+      - LEF1
+      - CCR7
+      - SELL
+    mutations: []
+
+  cd8_t_cell:
+    label: "CD8+ T cell"
+    aliases: ["Cytotoxic T cell", "CTL"]
+    markers:
+      - CD8A
+      - CD8B
+      - GZMB
+      - PRF1
+      - NKG7
+      - GNLY
+    mutations: []
+
+  regulatory_t_cell:
+    label: "Regulatory T cell"
+    aliases: ["Treg"]
+    markers:
+      - FOXP3
+      - IL2RA
+      - CTLA4
+      - TIGIT
+      - IKZF2
+    mutations: []
+
+  gamma_delta_t_cell:
+    label: "γδ T cell"
+    aliases: ["Gamma-delta T cell"]
+    markers:
+      - TRDC
+      - TRGC1
+      - TRGC2
+      - KLRD1
+      - NKG7
+    mutations: []
+
+  # ── NK cells ─────────────────────────────────────────────────
+
+  nk_cell:
+    label: "NK cell"
+    aliases: ["Natural killer cell"]
+    markers:
+      - NCAM1
+      - NKG7
+      - GNLY
+      - KLRD1
+      - KLRF1
+      - FCGR3A
+    mutations: []
+
+  # ── B cells ──────────────────────────────────────────────────
+
+  b_cell:
+    label: "B cell"
+    aliases: ["B lymphocyte"]
+    markers:
+      - CD19
+      - MS4A1
+      - CD79A
+      - CD79B
+      - PAX5
+      - BANK1
+    mutations: []
+
+  plasma_cell:
+    label: "Plasma cell"
+    aliases: ["Antibody-secreting cell"]
+    markers:
+      - SDC1
+      - TNFRSF17
+      - XBP1
+      - PRDM1
+      - MZB1
+      - JCHAIN
+    mutations: []
+
+  # ── Myeloid cells ────────────────────────────────────────────
+
+  monocyte:
+    label: "Monocyte"
+    aliases: []
+    markers:
+      - CD14
+      - LYZ
+      - S100A9
+      - S100A8
+      - VCAN
+      - FCN1
+    mutations: []
+
+  macrophage:
+    label: "Macrophage"
+    aliases: ["Tissue-resident macrophage"]
+    markers:
+      - CD68
+      - CD163
+      - MRC1
+      - MSR1
+      - MARCO
+      - C1QA
+    mutations: []
+
+  dendritic_cell:
+    label: "Dendritic cell"
+    aliases: ["DC", "cDC"]
+    markers:
+      - ITGAX
+      - HLA-DRA
+      - HLA-DRB1
+      - CD1C
+      - FCER1A
+      - CLEC10A
+    mutations: []
+
+  plasmacytoid_dc:
+    label: "Plasmacytoid DC"
+    aliases: ["pDC"]
+    markers:
+      - LILRA4
+      - IRF7
+      - IL3RA
+      - CLEC4C
+      - TCF4
+    mutations: []
+
+  mast_cell:
+    label: "Mast cell"
+    aliases: []
+    markers:
+      - KIT
+      - TPSAB1
+      - TPSB2
+      - CPA3
+      - HPGDS
+      - HDC
+    mutations: []
+
+  neutrophil:
+    label: "Neutrophil"
+    aliases: ["PMN"]
+    markers:
+      - FCGR3B
+      - CSF3R
+      - CXCR2
+      - S100A8
+      - S100A9
+      - MMP9
+    mutations: []

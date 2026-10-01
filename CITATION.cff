@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Padlock Probe Designer"
+abstract: >-
+  An open-source tool for automated padlock probe design across
+  multiple ligation protocols (KOD, T4RNL2, SCRINSHOT), with
+  composite scoring, variant-aware design, and multi-species support.
+type: software
+authors:
+  - family-names: Shakari
+    given-names: Nick
+    email: nick.shakari@gmail.com
+version: 1.0.0
+date-released: 2026-03-16
+license: MIT
+repository-code: "https://github.com/nickshakari/padlock-designer"
+keywords:
+  - padlock probes
+  - in-situ sequencing
+  - spatial transcriptomics
+  - probe design
+  - HybISS
+  - SCRINSHOT
+  - bioinformatics

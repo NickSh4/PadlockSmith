@@ -1,0 +1,3 @@
+gene_symbol,arm5,arm3,protocol,experiment,signal_quality,notes
+ACTB,REPLACE_WITH_YOUR_5PRIME_ARM_SEQUENCE,REPLACE_WITH_YOUR_3PRIME_ARM_SEQUENCE,KOD,HybISS_experiment_name,strong,housekeeping control
+KRAS,REPLACE_WITH_YOUR_5PRIME_ARM_SEQUENCE,REPLACE_WITH_YOUR_3PRIME_ARM_SEQUENCE,KOD,HybISS_experiment_name,moderate,oncogene target

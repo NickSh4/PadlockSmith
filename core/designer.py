@@ -17,6 +17,11 @@ from qc.kmer import KmerIndex, update_qc_report_kmer
 from qc.structure import check_hairpin
 
 
+#: Sentinel so callers can pass ``top_n=None`` to mean "return every ranked
+#: candidate", while the default still honours ``RestraintsProfile.top_n_per_gene``.
+_USE_PROFILE_TOP_N = object()
+
+
 def design_probes(
     target: ProbeTarget,
     active: ActiveRestraints,
@@ -27,6 +32,8 @@ def design_probes(
     strict: bool = False,
     kmer_index: Optional[KmerIndex] = None,
     enable_provenance: bool = False,
+    tile_step: Optional[int] = None,
+    top_n=_USE_PROFILE_TOP_N,
 ) -> tuple[list[ProbeCandidate], dict]:
     """Design probe candidates for a single target.
 
@@ -52,11 +59,32 @@ def design_probes(
     tseq = target.target_seq
     tw = len(tseq)
 
-    default_junction = tw // 2
     has_rn_gap = protocol in (Protocol.KOD, Protocol.T4RNL2)
     gap = 1 if has_rn_gap else 0
     candidates = []
     max_candidates = r.max_candidates_per_target
+
+    # ── Junction tiling ──────────────────────────────────────────────
+    # Walk the ligation junction across the ENTIRE designable region.
+    #
+    # Previously the junction was pinned to `tw // 2` and only varied by
+    # junction_shift (±3 nt), so on a 1300 nt transcript just ~7 positions
+    # near the midpoint were ever evaluated. Every candidate therefore
+    # overlapped every other one, and the downstream non-overlap selection
+    # collapsed them to a single probe per region. junction_shift is a
+    # fine nudge around a site, not a tiling mechanism.
+    #
+    # tile_step defaults to arm_length_max, which oversamples relative to
+    # the probe footprint (2 * arm_length); select_non_overlapping() then
+    # thins the set using the user's min_spacing.
+    step = tile_step if tile_step and tile_step > 0 else max(1, r.arm_length_max)
+    first_j = r.arm_length_min
+    last_j = tw - gap - r.arm_length_min
+    tile_positions = list(range(first_j, last_j + 1, step)) or [tw // 2]
+
+    # Spread the candidate budget across sites so that tiling positions near
+    # the 3' end are not starved by the global cap.
+    per_site_cap = max(1, max_candidates // max(1, len(tile_positions)))
 
     # Diagnostic rejection counters
     _n_tested = 0
@@ -66,112 +94,126 @@ def design_probes(
     _fail_tm_delta = 0
     _fail_arm_delta = 0
 
-    for shift in range(r.junction_shift_min, r.junction_shift_max + 1):
-        jpos = default_junction + shift
-        arm5_start = jpos + gap
-        if jpos < r.arm_length_min or arm5_start + r.arm_length_min > tw:
-            continue
-
-        for arm3_len in range(r.arm_length_min, min(jpos, r.arm_length_max) + 1):
-            avail_5 = tw - arm5_start
-            for arm5_len in range(r.arm_length_min, min(avail_5, r.arm_length_max) + 1):
-                if len(candidates) >= max_candidates:
-                    break
-                _n_tested += 1
-
-                if abs(arm5_len - arm3_len) > r.arm_length_delta_max:
-                    _fail_arm_delta += 1
-                    continue
-
-                mrna_3prime = tseq[jpos - arm3_len:jpos]
-                mrna_5prime = tseq[arm5_start:arm5_start + arm5_len]
-
-                # CRITICAL: arms are COMPLEMENT of mRNA (not identical)
-                arm3 = reverse_complement(mrna_3prime)
-                arm5 = reverse_complement(mrna_5prime)
-
-                # Quick filters
-                gc3, gc5 = gc_content(arm3), gc_content(arm5)
-                if not (r.gc_min <= gc3 <= r.gc_max and r.gc_min <= gc5 <= r.gc_max):
-                    _fail_gc += 1
-                    continue
-
-                hp3, hp5 = max_homopolymer(arm3), max_homopolymer(arm5)
-                if hp3 > r.homopolymer_max or hp5 > r.homopolymer_max:
-                    _fail_hp += 1
-                    continue
-
-                tm3, tm5 = calc_tm(arm3), calc_tm(arm5)
-                if not (r.tm_min <= tm3 <= r.tm_max and r.tm_min <= tm5 <= r.tm_max):
-                    _fail_tm_range += 1
-                    continue
-                if abs(tm3 - tm5) > r.tm_delta_max:
-                    _fail_tm_delta += 1
-                    continue
-
-                # K-mer prefilter (Phase 2)
-                qc = QCReport()
-                update_qc_report_kmer(qc, arm5, arm3, target.transcript_id,
-                                      kmer_index, r.kmer_max_hits)
-
-                # Skip if k-mer prefilter fails in strict mode
-                if strict and qc.kmer_pass is False:
-                    continue
-
-                # Hairpin check
-                rn = strategy.build_rn_suffix(target, arm3, r)
-
-                c = ProbeCandidate(
-                    target=target,
-                    arm5=arm5,
-                    arm3=arm3,
-                    junction_pos=tstart + jpos,
-                    junction_shift=shift,
-                    lbar_id=lbar_id,
-                    lbar_seq=lbar_seq,
-                    anchor_name=anchor_name,
-                    anchor_seq=anchor.sequence,
-                    rn_bases=rn,
-                    protocol=protocol,
-                    arm5_tm=tm5,
-                    arm3_tm=tm3,
-                    arm5_gc=gc5,
-                    arm3_gc=gc3,
-                    qc_report=qc,
-                )
-
-                # Assemble
-                c.full_sequence = strategy.assemble_probe(c, r)
-                c.idt_notation = strategy.assemble_idt(c, r)
-                c.total_length = len(c.full_sequence) + (1 if rn else 0)
-
-                # Hairpin QC
-                hp_pass, hp_dg, hp_msg = check_hairpin(c.full_sequence, r.hairpin_dg_threshold)
-                c.qc_report.hairpin_pass = hp_pass
-                c.qc_report.hairpin_dg = hp_dg
-                c.hairpin_dg = hp_dg
-
-                # Validate
-                _validate_candidate(c, r, strategy, strict)
-
-                # Provenance (Phase 2)
-                if enable_provenance:
-                    c.provenance = ProvenanceMetadata(
-                        app_version=APP_VERSION,
-                        restraints_hash=r.compute_hash(),
-                        restraints_profile_id=r.id,
-                        restraints_version=r.version,
-                        transcript_source="",
-                        transcript_id=target.transcript_id,
-                        design_timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    )
-
-                candidates.append(c)
-
-            if len(candidates) >= max_candidates:
-                break
+    for base_junction in tile_positions:
         if len(candidates) >= max_candidates:
             break
+        _site_count = 0
+
+        for shift in range(r.junction_shift_min, r.junction_shift_max + 1):
+            if _site_count >= per_site_cap:
+                break
+            jpos = base_junction + shift
+            arm5_start = jpos + gap
+            if jpos < r.arm_length_min or arm5_start + r.arm_length_min > tw:
+                continue
+
+            for arm3_len in range(r.arm_length_min, min(jpos, r.arm_length_max) + 1):
+                if _site_count >= per_site_cap:
+                    break
+                avail_5 = tw - arm5_start
+                for arm5_len in range(r.arm_length_min,
+                                      min(avail_5, r.arm_length_max) + 1):
+                    if _site_count >= per_site_cap or len(candidates) >= max_candidates:
+                        break
+                    _n_tested += 1
+
+                    if abs(arm5_len - arm3_len) > r.arm_length_delta_max:
+                        _fail_arm_delta += 1
+                        continue
+
+                    mrna_3prime = tseq[jpos - arm3_len:jpos]
+                    mrna_5prime = tseq[arm5_start:arm5_start + arm5_len]
+
+                    # CRITICAL: arms are COMPLEMENT of mRNA (not identical)
+                    arm3 = reverse_complement(mrna_3prime)
+                    arm5 = reverse_complement(mrna_5prime)
+
+                    # Quick filters
+                    gc3, gc5 = gc_content(arm3), gc_content(arm5)
+                    if not (r.gc_min <= gc3 <= r.gc_max
+                            and r.gc_min <= gc5 <= r.gc_max):
+                        _fail_gc += 1
+                        continue
+
+                    hp3, hp5 = max_homopolymer(arm3), max_homopolymer(arm5)
+                    if hp3 > r.homopolymer_max or hp5 > r.homopolymer_max:
+                        _fail_hp += 1
+                        continue
+
+                    # Tm under the buffer conditions declared by the profile,
+                    # not library defaults — see RestraintsProfile.na_conc.
+                    tm3 = calc_tm(arm3, na_conc=r.na_conc, mg_conc=r.mg_conc,
+                                  oligo_conc=r.oligo_conc)
+                    tm5 = calc_tm(arm5, na_conc=r.na_conc, mg_conc=r.mg_conc,
+                                  oligo_conc=r.oligo_conc)
+                    if not (r.tm_min <= tm3 <= r.tm_max
+                            and r.tm_min <= tm5 <= r.tm_max):
+                        _fail_tm_range += 1
+                        continue
+                    if abs(tm3 - tm5) > r.tm_delta_max:
+                        _fail_tm_delta += 1
+                        continue
+
+                    # K-mer prefilter (Phase 2)
+                    qc = QCReport()
+                    update_qc_report_kmer(qc, arm5, arm3, target.transcript_id,
+                                          kmer_index, r.kmer_max_hits)
+
+                    # Skip if k-mer prefilter fails in strict mode
+                    if strict and qc.kmer_pass is False:
+                        continue
+
+                    rn = strategy.build_rn_suffix(target, arm3, r)
+
+                    c = ProbeCandidate(
+                        target=target,
+                        arm5=arm5,
+                        arm3=arm3,
+                        junction_pos=tstart + jpos,
+                        junction_shift=shift,
+                        lbar_id=lbar_id,
+                        lbar_seq=lbar_seq,
+                        anchor_name=anchor_name,
+                        anchor_seq=anchor.sequence,
+                        rn_bases=rn,
+                        protocol=protocol,
+                        arm5_tm=tm5,
+                        arm3_tm=tm3,
+                        arm5_gc=gc5,
+                        arm3_gc=gc3,
+                        qc_report=qc,
+                    )
+
+                    # Assemble
+                    c.full_sequence = strategy.assemble_probe(c, r)
+                    c.idt_notation = strategy.assemble_idt(c, r)
+                    c.total_length = len(c.full_sequence) + (1 if rn else 0)
+
+                    # Hairpin QC
+                    hp_pass, hp_dg, _hp_msg = check_hairpin(
+                        c.full_sequence, r.hairpin_dg_threshold)
+                    c.qc_report.hairpin_pass = hp_pass
+                    c.qc_report.hairpin_dg = hp_dg
+                    c.hairpin_dg = hp_dg
+
+                    # Validate
+                    _validate_candidate(c, r, strategy, strict)
+
+                    # Provenance (Phase 2)
+                    if enable_provenance:
+                        c.provenance = ProvenanceMetadata(
+                            app_version=APP_VERSION,
+                            restraints_hash=r.compute_hash(),
+                            restraints_profile_id=r.id,
+                            restraints_version=r.version,
+                            transcript_source="",
+                            transcript_id=target.transcript_id,
+                            design_timestamp=datetime.datetime.now(
+                                datetime.timezone.utc).isoformat(),
+                        )
+
+                    candidates.append(c)
+                    _site_count += 1
 
     # Phase 3: Attach diagnostic rejection stats for logging
     _diag = {
@@ -182,10 +224,16 @@ def design_probes(
         "fail_tm_range": _fail_tm_range,
         "fail_tm_delta": _fail_tm_delta,
         "passed_filters": len(candidates),
+        "tile_positions": len(tile_positions),
+        "tile_step": step,
     }
 
-    # Phase 2: Score and rank
-    candidates = rank_candidates(candidates, r, top_n=r.top_n_per_gene)
+    # Phase 2: Score and rank.
+    # Callers that do their own spacing-aware selection (the pipeline) pass
+    # top_n=None so ranking does not discard spatially diverse candidates
+    # before select_non_overlapping() has seen them.
+    effective_top_n = (r.top_n_per_gene if top_n is _USE_PROFILE_TOP_N else top_n)
+    candidates = rank_candidates(candidates, r, top_n=effective_top_n)
 
     return candidates, _diag
 
@@ -196,10 +244,11 @@ def _validate_candidate(c: ProbeCandidate, r: RestraintsProfile,
     issues_5 = strategy.validate_arm(c.arm5, "5' arm", r)
     issues_3 = strategy.validate_arm(c.arm3, "3' arm", r)
 
-    # Junction validation
-    if c.arm3:
+    # Junction validation: arm5[-1] is the base before rN (or 3' probe end),
+    # arm3[0] is the base after 5'-P
+    if c.arm5:
         jcat, jmsg = strategy.validate_junction(
-            c.arm3[-1], c.arm5[0] if c.arm5 else "", r
+            c.arm5[-1], c.arm3[0] if c.arm3 else "", r
         )
         if jcat == "nonpreferred":
             issues_3.append(("warning", jmsg))
@@ -364,7 +413,10 @@ def design_variant_probes(
                 if hp3 > r.homopolymer_max or hp5 > r.homopolymer_max:
                     continue
 
-                tm3, tm5 = calc_tm(arm3), calc_tm(arm5)
+                tm3 = calc_tm(arm3, na_conc=r.na_conc, mg_conc=r.mg_conc,
+                              oligo_conc=r.oligo_conc)
+                tm5 = calc_tm(arm5, na_conc=r.na_conc, mg_conc=r.mg_conc,
+                              oligo_conc=r.oligo_conc)
                 if not (r.tm_min <= tm3 <= r.tm_max and r.tm_min <= tm5 <= r.tm_max):
                     continue
                 if abs(tm3 - tm5) > r.tm_delta_max:
@@ -435,4 +487,5 @@ def design_variant_probes(
 def _junction_score(c: ProbeCandidate, strategy, r: RestraintsProfile) -> int:
     if not c.arm3 or not c.arm5:
         return 0
-    return strategy.score_junction(c.arm3[-1], c.arm5[0], r)
+    # arm5[-1] = base before rN (probe 3' end), arm3[0] = base after 5'-P
+    return strategy.score_junction(c.arm5[-1], c.arm3[0], r)

@@ -1,0 +1,170 @@
+# ──────────────────────────────────────────────────────────────
+# Epithelial cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Human Cell Atlas
+# Species: Homo sapiens
+# ──────────────────────────────────────────────────────────────
+
+category: epithelial
+species: "Homo sapiens"
+
+cell_types:
+
+  basal_epithelial:
+    label: "Basal epithelial"
+    aliases: ["Basal cell", "Basal keratinocyte"]
+    markers:
+      - KRT5
+      - KRT14
+      - TP63
+      - KRT15
+      - ITGA6
+      - COL17A1
+    mutations: []
+
+  squamous_epithelial:
+    label: "Squamous epithelial"
+    aliases: ["Squamous cell", "Suprabasal cell"]
+    markers:
+      - KRT13
+      - KRT4
+      - KRT6A
+      - KRT16
+      - SPRR3
+      - TGM1
+    mutations: []
+
+  columnar_epithelial:
+    label: "Columnar epithelial"
+    aliases: ["Absorptive epithelial"]
+    markers:
+      - EPCAM
+      - KRT8
+      - KRT18
+      - KRT19
+      - CDH1
+      - CLDN4
+    mutations: []
+
+  ciliated_epithelial:
+    label: "Ciliated epithelial"
+    aliases: ["Ciliated cell"]
+    markers:
+      - FOXJ1
+      - DNAH5
+      - DNAH11
+      - TPPP3
+      - PIFO
+      - CFAP299
+    mutations: []
+
+  alveolar_type1:
+    label: "Alveolar type I"
+    aliases: ["AT1", "Pneumocyte type I"]
+    markers:
+      - AGER
+      - PDPN
+      - CLIC5
+      - AQP5
+      - CAV1
+    mutations: []
+
+  alveolar_type2:
+    label: "Alveolar type II"
+    aliases: ["AT2", "Pneumocyte type II"]
+    markers:
+      - SFTPC
+      - SFTPB
+      - SFTPA1
+      - SFTPD
+      - ABCA3
+      - NAPSA
+    mutations: []
+
+  club_cell:
+    label: "Club cell"
+    aliases: ["Clara cell"]
+    markers:
+      - SCGB1A1
+      - SCGB3A2
+      - CYP2F1
+      - MUC5B
+    mutations: []
+
+  ionocyte:
+    label: "Ionocyte"
+    aliases: ["Pulmonary ionocyte"]
+    markers:
+      - FOXI1
+      - CFTR
+      - ATP6V1B1
+      - ATP6V0D2
+    mutations: []
+
+  hepatocyte:
+    label: "Hepatocyte"
+    aliases: ["Liver parenchymal cell"]
+    markers:
+      - ALB
+      - APOB
+      - CYP3A4
+      - HNF4A
+      - TTR
+      - SERPINA1
+    mutations: []
+
+  cholangiocyte:
+    label: "Cholangiocyte"
+    aliases: ["Biliary epithelial cell"]
+    markers:
+      - KRT7
+      - KRT19
+      - SOX9
+      - EPCAM
+      - CFTR
+    mutations: []
+
+  enterocyte:
+    label: "Enterocyte"
+    aliases: ["Absorptive enterocyte"]
+    markers:
+      - FABP2
+      - SLC26A3
+      - ANPEP
+      - VIL1
+      - SI
+      - ALPI
+    mutations: []
+
+  colonocyte:
+    label: "Colonocyte"
+    aliases: ["Colonic epithelial cell"]
+    markers:
+      - CA2
+      - AQP8
+      - SLC26A2
+      - CEACAM7
+      - BEST4
+    mutations: []
+
+  urothelial:
+    label: "Urothelial cell"
+    aliases: ["Transitional epithelial cell"]
+    markers:
+      - UPK1A
+      - UPK2
+      - UPK3A
+      - KRT20
+      - PPARG
+    mutations: []
+
+  melanocyte:
+    label: "Melanocyte"
+    aliases: []
+    markers:
+      - MLANA
+      - PMEL
+      - TYR
+      - TYRP1
+      - DCT
+      - MITF
+    mutations: []

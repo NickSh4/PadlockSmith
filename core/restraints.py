@@ -35,8 +35,10 @@ def build_active(preset: RestraintsProfile, overrides: dict | None = None) -> Ac
 
 # --- SAFETY VALIDATION (non-overridable) ---
 
-class SafetyError(Exception):
-    pass
+# SafetyError now lives in core.errors alongside the rest of the
+# hierarchy; re-exported here so `from core.restraints import SafetyError`
+# keeps working for existing callers and tests.
+from core.errors import SafetyError  # noqa: E402,F401
 
 
 def validate_safety(active: ActiveRestraints, protocol: Protocol):
@@ -45,16 +47,18 @@ def validate_safety(active: ActiveRestraints, protocol: Protocol):
     """
     r = active.profile
 
-    # T4RNL2: RNA tail <=3 for phi29 compatibility
+    # T4RNL2: exactly one terminating rN at 3' end.
+    # phi29 polymerase stalls on ribonucleotides during RCA, so the chimeric
+    # tail is locked to a single discriminatory rN — both floor and ceiling = 1.
     if protocol == Protocol.T4RNL2:
-        if r.t4rnl2_rna_tail_max > 3:
+        if r.t4rnl2_rna_tail_max > 1:
             raise SafetyError(
-                "T4RNL2 RNA tail max cannot exceed 3 (phi29 compatibility). "
+                "T4RNL2 RNA tail max cannot exceed 1 (phi29 stalls on rN during RCA). "
                 f"Got {r.t4rnl2_rna_tail_max}."
             )
-        if r.t4rnl2_rna_tail_min < 2:
+        if r.t4rnl2_rna_tail_min < 1:
             raise SafetyError(
-                "T4RNL2 requires at least 2 ribonucleotides at 3' end. "
+                "T4RNL2 requires a single terminating rN at 3' end. "
                 f"Got min={r.t4rnl2_rna_tail_min}."
             )
 
@@ -69,11 +73,65 @@ def validate_safety(active: ActiveRestraints, protocol: Protocol):
         raise SafetyError("BLAST identity threshold below 50% is not meaningful.")
 
 
+def check_tm_gc_satisfiable(r: RestraintsProfile) -> str | None:
+    """Detect a Tm window unreachable within the GC window.
+
+    Tm and GC are not independent: for a fixed arm length and buffer, GC
+    content bounds the achievable Tm. If the highest-GC arm the profile
+    permits still melts below ``tm_min`` (or the lowest-GC arm melts above
+    ``tm_max``), *no* sequence can satisfy both and the designer silently
+    returns nothing.
+
+    This is exactly how the shipped SOP presets failed: they specified
+    Tm 65-75 C with GC 40-60%, while Tm was computed at the library default
+    of 50 mM Na+, where a 20-mer tops out near 61 C.
+
+    Returns a human-readable explanation, or None if the windows overlap.
+    """
+    from core.tm import calc_tm
+
+    n = r.arm_length_max
+    if n < 2:
+        return None
+
+    def _tm_at(gc_fraction: float) -> float:
+        n_gc = max(0, min(n, round(n * gc_fraction)))
+        seq = ("GC" * n)[:n_gc] + ("AT" * n)[:n - n_gc]
+        return calc_tm(seq, na_conc=r.na_conc, mg_conc=r.mg_conc,
+                       oligo_conc=r.oligo_conc)
+
+    tm_at_max_gc = _tm_at(r.gc_max)
+    tm_at_min_gc = _tm_at(r.gc_min)
+    salt_mm = r.na_conc * 1000
+
+    if tm_at_max_gc < r.tm_min:
+        return (
+            f"Tm window unreachable: at {r.gc_max*100:.0f}% GC (the maximum "
+            f"allowed) a {n}-mer melts at ~{tm_at_max_gc:.1f} C in "
+            f"{salt_mm:.0f} mM Na+, below tm_min={r.tm_min} C. No sequence "
+            f"can satisfy both windows. Raise gc_max, lower tm_min, or set "
+            f"na_conc to match your hybridisation buffer "
+            f"(2xSSC = 0.30 M)."
+        )
+    if tm_at_min_gc > r.tm_max:
+        return (
+            f"Tm window unreachable: at {r.gc_min*100:.0f}% GC (the minimum "
+            f"allowed) a {n}-mer already melts at ~{tm_at_min_gc:.1f} C in "
+            f"{salt_mm:.0f} mM Na+, above tm_max={r.tm_max} C. Lower gc_min, "
+            f"raise tm_max, or correct na_conc."
+        )
+    return None
+
+
 def validate_restraints_consistency(r: RestraintsProfile) -> list[str]:
     """Return list of warnings (non-fatal) about constraint inconsistencies."""
     warnings = []
     if r.tm_min >= r.tm_max:
         warnings.append(f"Tm min ({r.tm_min}) >= Tm max ({r.tm_max})")
+
+    unsat = check_tm_gc_satisfiable(r)
+    if unsat:
+        warnings.append(unsat)
     if r.gc_min >= r.gc_max:
         warnings.append(f"GC min ({r.gc_min}) >= GC max ({r.gc_max})")
     if r.arm_length_min > r.arm_length_max:

@@ -1,61 +1,138 @@
-"""Local FASTA file adapter."""
+"""Local FASTA file adapter.
+
+Gene matching is token-exact, not substring. The previous substring
+implementation silently matched ``VIM`` inside ``VIMENTIN`` and ``ACT``
+inside ``ACTA2``, which would hand the designer the wrong transcript and
+produce probes against an unintended gene.
+"""
 from __future__ import annotations
+import logging
+import re
 from pathlib import Path
+
 from adapters.base import TranscriptAdapter, TranscriptRecord
+from core.errors import AdapterUnavailable, TranscriptNotFound
+
+log = logging.getLogger(__name__)
+
+_SOURCE = "Local_FASTA"
+
+# Split FASTA headers into word tokens: "NM_001101.5 Homo sapiens actin
+# beta (ACTB), mRNA" -> [NM_001101, 5, Homo, sapiens, actin, beta, ACTB, mRNA]
+_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+def _tokens(text: str) -> set[str]:
+    """Return the uppercase word tokens of a FASTA header."""
+    return {t.upper() for t in _TOKEN_RE.split(text) if t}
 
 
 class LocalFastaAdapter(TranscriptAdapter):
     def __init__(self, fasta_path: str = ""):
         self.fasta_path = fasta_path
         self._records: dict[str, TranscriptRecord] | None = None
+        self._tokens_by_id: dict[str, set[str]] = {}
 
-    def _load(self):
+    # ── Parsing ──────────────────────────────────────────────
+
+    def _load(self) -> None:
+        """Parse the FASTA file once and index header tokens.
+
+        Raises:
+            AdapterUnavailable: path is unset, missing, or unreadable.
+        """
         if self._records is not None:
             return
-        self._records = {}
-        if not self.fasta_path or not Path(self.fasta_path).exists():
-            return
+
+        if not self.fasta_path:
+            raise AdapterUnavailable("no FASTA path configured", source=_SOURCE)
         path = Path(self.fasta_path)
+        if not path.exists():
+            raise AdapterUnavailable(f"FASTA file not found: {path}", source=_SOURCE)
+
+        try:
+            text = path.read_text()
+        except OSError as e:
+            raise AdapterUnavailable(f"cannot read {path}: {e}", source=_SOURCE) from e
+
+        self._records = {}
         current_id = ""
         current_desc = ""
-        current_seq = []
-        for line in path.read_text().splitlines():
+        current_seq: list[str] = []
+
+        def flush() -> None:
+            if not current_id or not current_seq:
+                return
+            gene = current_id.split("|")[0] if "|" in current_id else current_id
+            rec = TranscriptRecord(
+                transcript_id=current_id,
+                gene_symbol=gene,
+                species="",
+                sequence="".join(current_seq),
+                source=_SOURCE,
+                description=current_desc,
+            )
+            self._records[current_id] = rec
+            # Index every token from the id + description for exact lookup
+            self._tokens_by_id[current_id] = (
+                _tokens(current_id) | _tokens(current_desc))
+
+        for line in text.splitlines():
             line = line.strip()
             if line.startswith(">"):
-                if current_id and current_seq:
-                    self._records[current_id] = TranscriptRecord(
-                        transcript_id=current_id,
-                        gene_symbol=current_id.split("|")[0] if "|" in current_id else current_id,
-                        species="",
-                        sequence="".join(current_seq),
-                        source="Local_FASTA",
-                        description=current_desc,
-                    )
+                flush()
                 parts = line[1:].split(None, 1)
                 current_id = parts[0] if parts else ""
                 current_desc = parts[1] if len(parts) > 1 else ""
                 current_seq = []
-            else:
+            elif line:
                 current_seq.append(line.upper())
-        if current_id and current_seq:
-            self._records[current_id] = TranscriptRecord(
-                transcript_id=current_id,
-                gene_symbol=current_id.split("|")[0] if "|" in current_id else current_id,
-                species="",
-                sequence="".join(current_seq),
-                source="Local_FASTA",
-                description=current_desc,
-            )
+        flush()
 
-    def fetch_by_gene(self, gene_symbol: str, species: str = "") -> list[TranscriptRecord]:
+        if not self._records:
+            raise AdapterUnavailable(
+                f"no sequences parsed from {path} — is it valid FASTA?",
+                source=_SOURCE)
+
+        log.info("Loaded %d sequences from %s", len(self._records), path)
+
+    # ── Lookup ───────────────────────────────────────────────
+
+    def fetch_by_gene(self, gene_symbol: str,
+                      species: str = "") -> list[TranscriptRecord]:
+        """Return records whose header contains ``gene_symbol`` as a token.
+
+        Matching is exact on whole tokens (case-insensitive), so ``VIM``
+        will not match ``VIMENTIN``.
+
+        Raises:
+            TranscriptNotFound: no record carries that token.
+            AdapterUnavailable: the FASTA file is missing or unreadable.
+        """
         self._load()
-        return [r for r in self._records.values()
-                if gene_symbol.upper() in r.gene_symbol.upper() or
-                gene_symbol.upper() in r.transcript_id.upper()]
+        needle = gene_symbol.strip().upper()
+        if not needle:
+            raise TranscriptNotFound("empty gene symbol", source=_SOURCE)
+
+        matches = [
+            rec for tid, rec in self._records.items()
+            if needle in self._tokens_by_id.get(tid, ())
+        ]
+
+        if not matches:
+            raise TranscriptNotFound(
+                f"no sequence in {Path(self.fasta_path).name} carries the token",
+                source=_SOURCE, identifier=gene_symbol)
+        return matches
 
     def fetch_by_id(self, transcript_id: str) -> TranscriptRecord | None:
+        """Exact transcript-id lookup."""
         self._load()
-        return self._records.get(transcript_id)
+        rec = self._records.get(transcript_id)
+        if rec is None:
+            raise TranscriptNotFound("no such transcript id in FASTA",
+                                     source=_SOURCE, identifier=transcript_id)
+        return rec
 
     def is_available(self) -> bool:
         return bool(self.fasta_path) and Path(self.fasta_path).exists()

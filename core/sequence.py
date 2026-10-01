@@ -83,13 +83,18 @@ def validate_sequence(seq: str, alphabet: str = "dna") -> str:
         Uppercased, validated sequence.
 
     Raises:
-        ValueError: If invalid bases are found, listing the offending characters.
+        InvalidSequenceError: If invalid bases are found, listing the
+            offending characters. Subclasses ValueError, so existing
+            ``except ValueError`` handlers continue to work.
     """
+    from core.errors import InvalidSequenceError
+
     valid = _VALID_DNA if alphabet == "dna" else _VALID_RNA
     invalid = set(seq) - valid
     if invalid:
-        raise ValueError(
+        raise InvalidSequenceError(
             f"Invalid {alphabet.upper()} base(s): {sorted(invalid)} "
-            f"in sequence of length {len(seq)}"
+            f"in sequence of length {len(seq)}",
+            invalid_bases=invalid,
         )
     return seq.upper()

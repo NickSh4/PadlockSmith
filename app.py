@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Padlock Probe Designer v3 — Apple Glass UI desktop application.
+"""Padlock Probe Designer v3 — desktop application.
 
-Usage:
-    python app.py              Launch the GUI
-    python app.py --headless   Verify imports without opening a window
+The UI is the NiceGUI/HTML web app under `ui_web/`. The backend modules
+(core/, qc/, adapters/, data/, export/) are unchanged.
+
+    python app.py                 Browser tab at http://127.0.0.1:8080
+    python app.py --native        PyWebView desktop window (no browser)
+    python app.py --light         Light Padlock theme
+    python app.py --headless      Verify all imports without opening a window
 """
 from __future__ import annotations
 import sys
@@ -15,34 +19,17 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 
-def main():
-    """Launch the Padlock Probe Designer GUI."""
-    import customtkinter as ctk
-    from ui_tk.theme import set_palette, apply_theme
-
-    # Pre-configure appearance before creating window
-    ctk.set_appearance_mode("dark")
-    ctk.set_default_color_theme("blue")
-
-    from ui_tk.app_window import AppWindow
-    app = AppWindow()
-    app.mainloop()
+def main(native: bool = False, light: bool = False) -> None:
+    """Launch the Padlock Probe Designer web UI."""
+    from ui_web.main import run as run_web
+    run_web(native=native, light=light)
 
 
-def verify_imports():
-    """Verify all modules can be imported (headless check)."""
-    errors = []
+def verify_imports() -> bool:
+    """Import every backend + UI module to catch syntax/wiring errors."""
+    errors: list[tuple[str, str]] = []
     modules = [
-        "ui_tk.theme",
-        "ui_tk.widgets",
-        "ui_tk.app_window",
-        "ui_tk.step_setup",
-        "ui_tk.step_genes",
-        "ui_tk.step_variants",
-        "ui_tk.step_params",
-        "ui_tk.step_design",
-        "ui_tk.step_results",
-        "ui_tk.step_export",
+        # Backend
         "core.pipeline",
         "core.regions",
         "core.designer",
@@ -57,12 +44,25 @@ def verify_imports():
         "data.project_io",
         "export.csv_export",
         "export.idt_export",
+        # UI
+        "ui_web.palette",
+        "ui_web.state",
+        "ui_web.worker",
+        "ui_web.layout",
+        "ui_web.main",
+        "ui_web.page_setup",
+        "ui_web.page_panel",
+        "ui_web.page_variants",
+        "ui_web.page_params",
+        "ui_web.page_design",
+        "ui_web.page_results",
+        "ui_web.page_export",
     ]
     for mod in modules:
         try:
             __import__(mod)
             print(f"  OK  {mod}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             errors.append((mod, str(e)))
             print(f"  FAIL  {mod}: {e}")
 
@@ -74,8 +74,7 @@ def verify_imports():
 
 
 if __name__ == "__main__":
-    if "--headless" in sys.argv:
-        ok = verify_imports()
-        sys.exit(0 if ok else 1)
-    else:
-        main()
+    args = set(sys.argv[1:])
+    if "--headless" in args:
+        sys.exit(0 if verify_imports() else 1)
+    main(native="--native" in args, light="--light" in args)

@@ -1,0 +1,695 @@
+#!/usr/bin/env python3
+"""Padlock Probe Designer v1.0 — CLI interface for headless/batch probe design.
+
+Usage:
+    python cli.py design --genes KRAS,TP53 --output results.csv
+    python cli.py variant --variants "KRAS c.35G>A,TP53 c.742C>T" --output results.csv
+    python cli.py batch --gene-list genes.txt --output-dir ./results --parallel 4
+"""
+from __future__ import annotations
+
+import sys
+import os
+import argparse
+import json
+from pathlib import Path
+from concurrent.futures import ProcessPoolExecutor, as_completed
+
+# Ensure the package root is on sys.path
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from core.pipeline import run_pipeline, run_variant_pipeline, PipelineResult
+from core.restraints import load_all_presets, build_active
+from core.variants import parse_hgvs_line, parse_hgvs_batch, VariantSpec
+from export.csv_export import export_csv, export_tsv
+from export.idt_export import export_idt_order
+from data.models import Protocol
+
+
+def _log_stderr(msg: str):
+    """Log progress to stderr."""
+    print(msg, file=sys.stderr, flush=True)
+
+
+def _log_stdout(msg: str):
+    """Print result to stdout."""
+    print(msg, flush=True)
+
+
+def design_subcommand(args) -> int:
+    """Run the standard gene-list pipeline.
+
+    Args:
+        args: Parsed argparse Namespace
+
+    Returns:
+        Exit code (0 for success, non-zero for failure)
+    """
+    _log_stderr("=== Padlock Probe Designer CLI: Gene Design ===")
+
+    # Parse input arguments
+    gene_list = [g.strip() for g in args.genes.split(",")]
+    protocol = Protocol(args.protocol)
+    species = args.species
+    output_file = Path(args.output)
+    output_format = args.format
+    transcript_source = args.source
+    local_fasta_path = args.fasta_path if args.source == "Local_FASTA" else ""
+    run_blast = args.blast
+    top_n = args.top_n
+    strict = args.strict
+    preset_name = args.preset
+    json_config = args.json_config
+
+    _log_stderr(f"Genes: {', '.join(gene_list)}")
+    _log_stderr(f"Species: {species}")
+    _log_stderr(f"Protocol: {protocol.value}")
+    _log_stderr(f"Source: {transcript_source}")
+    _log_stderr(f"Output: {output_file}")
+
+    # Load restraints preset
+    presets = load_all_presets()
+    if preset_name not in presets:
+        _log_stderr(f"ERROR: Preset '{preset_name}' not found.")
+        _log_stderr(f"Available presets: {', '.join(sorted(presets.keys()))}")
+        return 1
+
+    preset = presets[preset_name]
+    _log_stderr(f"Loaded preset: {preset_name} (protocol={preset.protocol.value})")
+
+    # Build active restraints with optional JSON overrides
+    overrides = {}
+    if json_config:
+        json_path = Path(json_config)
+        if not json_path.exists():
+            _log_stderr(f"ERROR: JSON config file not found: {json_config}")
+            return 1
+        try:
+            overrides = json.loads(json_path.read_text())
+            _log_stderr(f"Loaded JSON overrides from {json_config}")
+        except json.JSONDecodeError as e:
+            _log_stderr(f"ERROR: Failed to parse JSON config: {e}")
+            return 1
+
+    active = build_active(preset, overrides=overrides)
+
+    # Run pipeline
+    try:
+        result = run_pipeline(
+            gene_symbols=gene_list,
+            active=active,
+            protocol=protocol,
+            species=species,
+            transcript_source=transcript_source,
+            local_fasta_path=local_fasta_path,
+            run_blast=run_blast,
+            max_probes_per_gene=top_n,
+            strict=strict,
+            on_progress=_log_stderr,
+        )
+
+        if not result.success:
+            _log_stderr("Pipeline failed.")
+            for msg in result.log_messages:
+                _log_stderr(msg)
+            return 1
+
+        # Export results
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+
+        if output_format == "csv":
+            export_csv(result.candidates, output_file)
+        elif output_format == "tsv":
+            export_tsv(result.candidates, output_file)
+        elif output_format == "idt":
+            export_idt_order(result.candidates, output_file)
+        elif output_format == "fasta":
+            # Simple FASTA export: full_sequence
+            with open(output_file, "w", encoding="utf-8") as f:
+                for i, cand in enumerate(result.candidates):
+                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i+1}"
+                    f.write(f">{probe_id}\n{cand.full_sequence}\n")
+        else:
+            _log_stderr(f"ERROR: Unknown format '{output_format}'")
+            return 1
+
+        # Summary to stdout
+        _log_stdout(f"Designed {len(result.candidates)} probe(s)")
+        _log_stdout(f"Genes found: {len(result.genes_found)}")
+        _log_stdout(f"Genes not found: {len(result.genes_not_found)}")
+        _log_stdout(f"Output saved to: {output_file}")
+
+        return 0
+
+    except Exception as e:
+        _log_stderr(f"ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        return 1
+
+
+def variant_subcommand(args) -> int:
+    """Run the variant-specific pipeline.
+
+    Args:
+        args: Parsed argparse Namespace
+
+    Returns:
+        Exit code (0 for success, non-zero for failure)
+    """
+    _log_stderr("=== Padlock Probe Designer CLI: Variant Design ===")
+
+    # Parse variant input
+    variants_str_list = [v.strip() for v in args.variants.split(",")]
+    variants = []
+    for v_str in variants_str_list:
+        v = parse_hgvs_line(v_str)
+        if v is None:
+            _log_stderr(f"WARNING: Could not parse variant '{v_str}'")
+            continue
+        variants.append(v)
+
+    if not variants:
+        _log_stderr("ERROR: No valid variants provided.")
+        return 1
+
+    _log_stderr(f"Variants: {', '.join([v.hgvs for v in variants])}")
+
+    # Parse other arguments
+    protocol = Protocol(args.protocol)
+    species = args.species
+    output_file = Path(args.output)
+    output_format = args.format
+    transcript_source = args.source
+    local_fasta_path = args.fasta_path if args.source == "Local_FASTA" else ""
+    run_blast = args.blast
+    preset_name = args.preset
+    json_config = args.json_config
+
+    _log_stderr(f"Species: {species}")
+    _log_stderr(f"Protocol: {protocol.value}")
+    _log_stderr(f"Output: {output_file}")
+
+    # Load restraints preset
+    presets = load_all_presets()
+    if preset_name not in presets:
+        _log_stderr(f"ERROR: Preset '{preset_name}' not found.")
+        _log_stderr(f"Available presets: {', '.join(sorted(presets.keys()))}")
+        return 1
+
+    preset = presets[preset_name]
+    _log_stderr(f"Loaded preset: {preset_name}")
+
+    # Build active restraints with optional JSON overrides
+    overrides = {}
+    if json_config:
+        json_path = Path(json_config)
+        if not json_path.exists():
+            _log_stderr(f"ERROR: JSON config file not found: {json_config}")
+            return 1
+        try:
+            overrides = json.loads(json_path.read_text())
+            _log_stderr(f"Loaded JSON overrides from {json_config}")
+        except json.JSONDecodeError as e:
+            _log_stderr(f"ERROR: Failed to parse JSON config: {e}")
+            return 1
+
+    active = build_active(preset, overrides=overrides)
+
+    # Run variant pipeline
+    try:
+        result = run_variant_pipeline(
+            variants=variants,
+            active=active,
+            protocol=protocol,
+            species=species,
+            transcript_source=transcript_source,
+            local_fasta_path=local_fasta_path,
+            run_blast=run_blast,
+            on_progress=_log_stderr,
+        )
+
+        if not result.success:
+            _log_stderr("Variant pipeline failed.")
+            for msg in result.log_messages:
+                _log_stderr(msg)
+            return 1
+
+        # Export results
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+
+        if output_format == "csv":
+            export_csv(result.candidates, output_file)
+        elif output_format == "tsv":
+            export_tsv(result.candidates, output_file)
+        elif output_format == "idt":
+            export_idt_order(result.candidates, output_file)
+        elif output_format == "fasta":
+            with open(output_file, "w", encoding="utf-8") as f:
+                for i, cand in enumerate(result.candidates):
+                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i+1}"
+                    f.write(f">{probe_id}\n{cand.full_sequence}\n")
+        else:
+            _log_stderr(f"ERROR: Unknown format '{output_format}'")
+            return 1
+
+        # Summary to stdout
+        _log_stdout(f"Designed {len(result.candidates)} probe(s)")
+        _log_stdout(f"Output saved to: {output_file}")
+
+        return 0
+
+    except Exception as e:
+        _log_stderr(f"ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        return 1
+
+
+def _design_single_gene_worker(
+    gene: str,
+    species: str,
+    protocol: Protocol,
+    transcript_source: str,
+    local_fasta_path: str,
+    run_blast: bool,
+    preset_name: str,
+    json_config: str,
+    output_dir: Path,
+    output_format: str,
+) -> tuple[str, bool]:
+    """Worker function for batch design (one gene at a time).
+
+    Args:
+        gene: Gene symbol
+        species: Species name
+        protocol: Protocol enum
+        transcript_source: Transcript source
+        local_fasta_path: Path to local FASTA (if applicable)
+        run_blast: Whether to run BLAST
+        preset_name: Preset name
+        json_config: Path to JSON config (or None)
+        output_dir: Output directory
+        output_format: Export format (csv, tsv, etc.)
+
+    Returns:
+        Tuple of (gene, success)
+    """
+    # Load preset and build active restraints
+    presets = load_all_presets()
+    if preset_name not in presets:
+        print(f"[{gene}] ERROR: Preset '{preset_name}' not found", file=sys.stderr)
+        return (gene, False)
+
+    preset = presets[preset_name]
+    overrides = {}
+    if json_config:
+        try:
+            overrides = json.loads(Path(json_config).read_text())
+        except Exception as e:
+            print(f"[{gene}] ERROR: Failed to load JSON config: {e}", file=sys.stderr)
+            return (gene, False)
+
+    active = build_active(preset, overrides=overrides)
+
+    # Run pipeline for single gene
+    try:
+        result = run_pipeline(
+            gene_symbols=[gene],
+            active=active,
+            protocol=protocol,
+            species=species,
+            transcript_source=transcript_source,
+            local_fasta_path=local_fasta_path,
+            run_blast=run_blast,
+            on_progress=lambda msg: print(f"[{gene}] {msg}", file=sys.stderr),
+        )
+
+        if not result.success:
+            print(f"[{gene}] Pipeline failed", file=sys.stderr)
+            return (gene, False)
+
+        if not result.candidates:
+            print(f"[{gene}] No probes designed", file=sys.stderr)
+            return (gene, False)
+
+        # Export to per-gene file
+        output_file = output_dir / f"{gene}.{output_format}"
+        if output_format == "csv":
+            export_csv(result.candidates, output_file)
+        elif output_format == "tsv":
+            export_tsv(result.candidates, output_file)
+        elif output_format == "idt":
+            export_idt_order(result.candidates, output_file)
+        elif output_format == "fasta":
+            with open(output_file, "w", encoding="utf-8") as f:
+                for i, cand in enumerate(result.candidates):
+                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i+1}"
+                    f.write(f">{probe_id}\n{cand.full_sequence}\n")
+
+        print(f"[{gene}] Designed {len(result.candidates)} probe(s), saved to {output_file}", file=sys.stderr)
+        return (gene, True)
+
+    except Exception as e:
+        print(f"[{gene}] ERROR: {str(e)}", file=sys.stderr)
+        return (gene, False)
+
+
+def batch_subcommand(args) -> int:
+    """Run design for many genes from a file, with parallelism.
+
+    Args:
+        args: Parsed argparse Namespace
+
+    Returns:
+        Exit code (0 for success, non-zero for failure)
+    """
+    _log_stderr("=== Padlock Probe Designer CLI: Batch Design ===")
+
+    # Read gene list
+    gene_list_file = Path(args.gene_list)
+    if not gene_list_file.exists():
+        _log_stderr(f"ERROR: Gene list file not found: {gene_list_file}")
+        return 1
+
+    genes = []
+    try:
+        with open(gene_list_file) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    genes.append(line)
+    except Exception as e:
+        _log_stderr(f"ERROR: Failed to read gene list: {e}")
+        return 1
+
+    if not genes:
+        _log_stderr("ERROR: No genes found in gene list file.")
+        return 1
+
+    _log_stderr(f"Loaded {len(genes)} gene(s) from {gene_list_file}")
+
+    # Parse other arguments
+    protocol = Protocol(args.protocol)
+    species = args.species
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_format = args.format
+    transcript_source = args.source
+    local_fasta_path = args.fasta_path if args.source == "Local_FASTA" else ""
+    run_blast = args.blast
+    parallel = args.parallel
+    preset_name = args.preset
+    json_config = args.json_config
+
+    _log_stderr(f"Protocol: {protocol.value}")
+    _log_stderr(f"Species: {species}")
+    _log_stderr(f"Output directory: {output_dir}")
+    _log_stderr(f"Parallel workers: {parallel}")
+    _log_stderr(f"Preset: {preset_name}")
+
+    # Verify preset exists
+    presets = load_all_presets()
+    if preset_name not in presets:
+        _log_stderr(f"ERROR: Preset '{preset_name}' not found.")
+        _log_stderr(f"Available presets: {', '.join(sorted(presets.keys()))}")
+        return 1
+
+    # Run batch design with parallelism
+    success_count = 0
+    failed_genes = []
+
+    try:
+        with ProcessPoolExecutor(max_workers=parallel) as executor:
+            futures = {
+                executor.submit(
+                    _design_single_gene_worker,
+                    gene,
+                    species,
+                    protocol,
+                    transcript_source,
+                    local_fasta_path,
+                    run_blast,
+                    preset_name,
+                    json_config,
+                    output_dir,
+                    output_format,
+                ): gene
+                for gene in genes
+            }
+
+            for future in as_completed(futures):
+                gene, success = future.result()
+                if success:
+                    success_count += 1
+                else:
+                    failed_genes.append(gene)
+
+    except Exception as e:
+        _log_stderr(f"ERROR: Batch processing failed: {e}")
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        return 1
+
+    # Summary to stdout
+    _log_stdout(f"Batch design completed")
+    _log_stdout(f"Successful: {success_count}/{len(genes)}")
+    if failed_genes:
+        _log_stdout(f"Failed genes: {', '.join(failed_genes)}")
+    _log_stdout(f"Results saved to: {output_dir}")
+
+    return 0 if success_count == len(genes) else 1
+
+
+def main():
+    """Parse CLI arguments and dispatch to appropriate subcommand."""
+    parser = argparse.ArgumentParser(
+        description="Padlock Probe Designer v1.0 — CLI interface for headless/batch probe design",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Design probes for multiple genes
+  python cli.py design --genes KRAS,TP53,EGFR --output results.csv
+
+  # Design variant-specific probes
+  python cli.py variant --variants "KRAS c.35G>A,TP53 c.742C>T" --output variants.csv
+
+  # Batch design with 8 parallel workers
+  python cli.py batch --gene-list genes.txt --output-dir ./results --parallel 8
+
+  # Using a custom preset and FASTA source
+  python cli.py design --genes MYC --preset custom_preset --source Local_FASTA --fasta-path seqs.fa
+
+  # With JSON restraints overrides
+  python cli.py design --genes KRAS --json-config overrides.json --output kras.csv
+        """,
+    )
+
+    subparsers = parser.add_subparsers(dest="subcommand", help="Subcommand to run")
+
+    # ── DESIGN subcommand ────────────────────────────────────────────────
+    design_parser = subparsers.add_parser(
+        "design",
+        help="Run the standard gene-list pipeline",
+    )
+    design_parser.add_argument(
+        "--genes",
+        required=True,
+        help="Comma-separated gene symbols (e.g., 'KRAS,TP53,EGFR')",
+    )
+    design_parser.add_argument(
+        "--species",
+        default="Homo sapiens",
+        help="Species name (default: Homo sapiens)",
+    )
+    design_parser.add_argument(
+        "--protocol",
+        choices=["KOD", "T4RNL2", "SCRINSHOT"],
+        default="KOD",
+        help="Ligation protocol (default: KOD)",
+    )
+    design_parser.add_argument(
+        "--output",
+        required=True,
+        help="Output file path (required)",
+    )
+    design_parser.add_argument(
+        "--format",
+        choices=["csv", "tsv", "idt", "fasta"],
+        default="csv",
+        help="Export format (default: csv)",
+    )
+    design_parser.add_argument(
+        "--source",
+        choices=["NCBI", "Ensembl", "Local_FASTA"],
+        default="NCBI",
+        help="Transcript source (default: NCBI)",
+    )
+    design_parser.add_argument(
+        "--fasta-path",
+        help="Path to local FASTA file (required if source=Local_FASTA)",
+    )
+    design_parser.add_argument(
+        "--blast",
+        action="store_true",
+        help="Enable BLAST QC",
+    )
+    design_parser.add_argument(
+        "--top-n",
+        type=int,
+        default=5,
+        help="Max probes per gene (default: 5)",
+    )
+    design_parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Enable strict filtering mode",
+    )
+    design_parser.add_argument(
+        "--preset",
+        default="sop_default",
+        help="Restraints preset name (default: sop_default)",
+    )
+    design_parser.add_argument(
+        "--json-config",
+        help="Path to JSON file with full restraints overrides",
+    )
+    design_parser.set_defaults(func=design_subcommand)
+
+    # ── VARIANT subcommand ───────────────────────────────────────────────
+    variant_parser = subparsers.add_parser(
+        "variant",
+        help="Run the variant-specific pipeline",
+    )
+    variant_parser.add_argument(
+        "--variants",
+        required=True,
+        help="Comma-separated HGVS strings (e.g., 'KRAS c.35G>A,TP53 c.742C>T')",
+    )
+    variant_parser.add_argument(
+        "--species",
+        default="Homo sapiens",
+        help="Species name (default: Homo sapiens)",
+    )
+    variant_parser.add_argument(
+        "--protocol",
+        choices=["KOD", "T4RNL2", "SCRINSHOT"],
+        default="KOD",
+        help="Ligation protocol (default: KOD)",
+    )
+    variant_parser.add_argument(
+        "--output",
+        required=True,
+        help="Output file path (required)",
+    )
+    variant_parser.add_argument(
+        "--format",
+        choices=["csv", "tsv", "idt", "fasta"],
+        default="csv",
+        help="Export format (default: csv)",
+    )
+    variant_parser.add_argument(
+        "--source",
+        choices=["NCBI", "Ensembl", "Local_FASTA"],
+        default="NCBI",
+        help="Transcript source (default: NCBI)",
+    )
+    variant_parser.add_argument(
+        "--fasta-path",
+        help="Path to local FASTA file (required if source=Local_FASTA)",
+    )
+    variant_parser.add_argument(
+        "--blast",
+        action="store_true",
+        help="Enable BLAST QC",
+    )
+    variant_parser.add_argument(
+        "--preset",
+        default="sop_default",
+        help="Restraints preset name (default: sop_default)",
+    )
+    variant_parser.add_argument(
+        "--json-config",
+        help="Path to JSON file with full restraints overrides",
+    )
+    variant_parser.set_defaults(func=variant_subcommand)
+
+    # ── BATCH subcommand ─────────────────────────────────────────────────
+    batch_parser = subparsers.add_parser(
+        "batch",
+        help="Run design for many genes from a file, with parallelism",
+    )
+    batch_parser.add_argument(
+        "--gene-list",
+        required=True,
+        help="Path to text file with one gene per line",
+    )
+    batch_parser.add_argument(
+        "--parallel",
+        type=int,
+        default=4,
+        help="Number of parallel workers (default: 4)",
+    )
+    batch_parser.add_argument(
+        "--output-dir",
+        required=True,
+        help="Output directory (required)",
+    )
+    batch_parser.add_argument(
+        "--species",
+        default="Homo sapiens",
+        help="Species name (default: Homo sapiens)",
+    )
+    batch_parser.add_argument(
+        "--protocol",
+        choices=["KOD", "T4RNL2", "SCRINSHOT"],
+        default="KOD",
+        help="Ligation protocol (default: KOD)",
+    )
+    batch_parser.add_argument(
+        "--format",
+        choices=["csv", "tsv", "idt", "fasta"],
+        default="csv",
+        help="Export format (default: csv)",
+    )
+    batch_parser.add_argument(
+        "--source",
+        choices=["NCBI", "Ensembl", "Local_FASTA"],
+        default="NCBI",
+        help="Transcript source (default: NCBI)",
+    )
+    batch_parser.add_argument(
+        "--fasta-path",
+        help="Path to local FASTA file (required if source=Local_FASTA)",
+    )
+    batch_parser.add_argument(
+        "--blast",
+        action="store_true",
+        help="Enable BLAST QC",
+    )
+    batch_parser.add_argument(
+        "--preset",
+        default="sop_default",
+        help="Restraints preset name (default: sop_default)",
+    )
+    batch_parser.add_argument(
+        "--json-config",
+        help="Path to JSON file with full restraints overrides",
+    )
+    batch_parser.set_defaults(func=batch_subcommand)
+
+    # Parse arguments
+    args = parser.parse_args()
+
+    # Dispatch to subcommand
+    if not hasattr(args, "func"):
+        parser.print_help()
+        return 1
+
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

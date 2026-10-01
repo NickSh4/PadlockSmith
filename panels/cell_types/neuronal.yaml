@@ -1,0 +1,103 @@
+# ──────────────────────────────────────────────────────────────
+# Neuronal / Glial cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Allen Brain Atlas
+# Species: Homo sapiens
+# ──────────────────────────────────────────────────────────────
+
+category: neuronal
+species: "Homo sapiens"
+
+cell_types:
+
+  excitatory_neuron:
+    label: "Excitatory neuron"
+    aliases: ["Glutamatergic neuron"]
+    markers:
+      - SLC17A7
+      - NRGN
+      - CAMK2A
+      - SATB2
+      - SLC17A6
+    mutations: []
+
+  inhibitory_neuron:
+    label: "Inhibitory neuron"
+    aliases: ["GABAergic neuron"]
+    markers:
+      - GAD1
+      - GAD2
+      - SLC32A1
+      - PVALB
+      - SST
+      - VIP
+    mutations: []
+
+  dopaminergic_neuron:
+    label: "Dopaminergic neuron"
+    aliases: []
+    markers:
+      - TH
+      - SLC6A3
+      - DDC
+      - NR4A2
+      - PITX3
+    mutations: []
+
+  astrocyte:
+    label: "Astrocyte"
+    aliases: []
+    markers:
+      - GFAP
+      - AQP4
+      - SLC1A2
+      - SLC1A3
+      - ALDH1L1
+      - S100B
+    mutations: []
+
+  oligodendrocyte:
+    label: "Oligodendrocyte"
+    aliases: ["OL"]
+    markers:
+      - MBP
+      - PLP1
+      - MOG
+      - MAG
+      - OLIG2
+      - CNP
+    mutations: []
+
+  opc:
+    label: "OPC"
+    aliases: ["Oligodendrocyte precursor cell"]
+    markers:
+      - PDGFRA
+      - CSPG4
+      - OLIG1
+      - OLIG2
+      - SOX10
+    mutations: []
+
+  microglia:
+    label: "Microglia"
+    aliases: ["Brain-resident macrophage"]
+    markers:
+      - CX3CR1
+      - P2RY12
+      - TMEM119
+      - AIF1
+      - CSF1R
+      - HEXB
+    mutations: []
+
+  schwann_cell:
+    label: "Schwann cell"
+    aliases: []
+    markers:
+      - MPZ
+      - PMP22
+      - SOX10
+      - S100B
+      - PRX
+      - EGR2
+    mutations: []

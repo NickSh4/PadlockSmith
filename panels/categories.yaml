@@ -1,0 +1,62 @@
+# ──────────────────────────────────────────────────────────────
+# Cell-type category definitions for the panel builder UI.
+#
+# Each category groups related cell types under a single icon.
+# The UI renders one icon per category; clicking it expands
+# the list of cell types underneath.
+#
+# icon:  Unicode emoji used as the visual identifier in the UI.
+# label: Short display name shown next to the icon.
+# description: Tooltip / helper text.
+# order: Sort order in the UI (lower = first).
+# ──────────────────────────────────────────────────────────────
+
+categories:
+
+  immune:
+    icon: "🛡️"
+    label: "Immune cells"
+    description: "Lymphocytes, myeloid cells, and other immune lineages"
+    order: 1
+
+  epithelial:
+    icon: "🧱"
+    label: "Epithelial cells"
+    description: "Barrier and secretory epithelial lineages"
+    order: 2
+
+  stromal:
+    icon: "🧬"
+    label: "Stromal / Mesenchymal"
+    description: "Fibroblasts, pericytes, smooth muscle, and mesenchymal stem cells"
+    order: 3
+
+  endothelial:
+    icon: "🩸"
+    label: "Endothelial cells"
+    description: "Blood and lymphatic vessel endothelium"
+    order: 4
+
+  neuronal:
+    icon: "🧠"
+    label: "Neuronal / Glial"
+    description: "Neurons, astrocytes, oligodendrocytes, microglia, Schwann cells"
+    order: 5
+
+  stem:
+    icon: "🌱"
+    label: "Stem / Progenitor"
+    description: "Tissue-resident stem and progenitor populations"
+    order: 6
+
+  muscle:
+    icon: "💪"
+    label: "Muscle cells"
+    description: "Skeletal, cardiac, and smooth muscle lineages"
+    order: 7
+
+  secretory:
+    icon: "💧"
+    label: "Secretory / Glandular"
+    description: "Goblet cells, Paneth cells, endocrine, exocrine"
+    order: 8

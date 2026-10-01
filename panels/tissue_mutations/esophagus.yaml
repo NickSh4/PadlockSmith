@@ -1,0 +1,60 @@
+# ──────────────────────────────────────────────────────────────
+# Esophagus tissue-specific mutation overlay
+# Recurrent mutations in normal and neoplastic esophageal tissue.
+# Sources: COSMIC, Martincorena et al. (2018) Science,
+#          Yokoyama et al. (2019) Nature
+# ──────────────────────────────────────────────────────────────
+
+tissue: esophagus
+description: >
+  Recurrent somatic mutations found in esophageal epithelium
+  by deep sequencing of normal tissue and early neoplasia.
+
+mutations:
+  - gene: TP53
+    ref: G
+    alt: A
+    cosmic_id: "COSV52661460"
+    description: "R248W hotspot, loss of function"
+
+  - gene: TP53
+    ref: C
+    alt: T
+    cosmic_id: "COSV52661534"
+    description: "R175H hotspot, dominant negative"
+
+  - gene: NOTCH1
+    ref: C
+    alt: T
+    cosmic_id: "COSV58838547"
+    description: "Recurrent truncating mutation"
+
+  - gene: NOTCH2
+    ref: G
+    alt: A
+    description: "Missense mutation in EGF-like repeat domain"
+
+  - gene: FAT1
+    ref: C
+    alt: T
+    description: "Truncating mutation, frequent in esophageal SCC"
+
+  - gene: CUL3
+    ref: G
+    alt: T
+    description: "Loss-of-function in NRF2 pathway"
+
+  - gene: PPM1D
+    ref: C
+    alt: T
+    description: "Gain-of-function truncation, clonal expansion driver"
+
+  - gene: CHEK2
+    ref: G
+    alt: A
+    description: "Kinase domain missense, DDR pathway"
+
+  - gene: EP300
+    ref: C
+    alt: T
+    description: "HAT domain mutation, epigenetic regulator"

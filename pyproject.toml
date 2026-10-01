@@ -1,19 +1,86 @@
 [build-system]
 requires = ["setuptools>=68.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "padlock-designer"
-version = "0.1.0"
-description = "Padlock Probe Designer for HybISS and SCRINSHOT"
+version = "1.0.0"
+description = "Automated padlock probe design for HybISS, SCRINSHOT, and spatial transcriptomics"
+readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.11"
+authors = [
+    {name = "Nick Shakari", email = "nick.shakari@gmail.com"},
+]
+keywords = ["padlock probes", "in-situ sequencing", "spatial transcriptomics", "probe design"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
 dependencies = [
-    "PySide6>=6.5",
     "biopython>=1.81",
+    "requests>=2.28",
+    "nicegui>=2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "pytest-qt>=4.2"]
+native = ["pywebview>=5.0"]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.4.0",
+    "mypy>=1.8",
+]
+
+[project.urls]
+Homepage = "https://github.com/nickshakari/padlock-designer"
+Repository = "https://github.com/nickshakari/padlock-designer"
+Issues = "https://github.com/nickshakari/padlock-designer/issues"
 
 [project.scripts]
 padlock-designer = "main:main"
+
+[tool.setuptools]
+# Top-level modules the console script and entry points import.
+py-modules = ["main", "app", "cli"]
+
+[tool.setuptools.packages.find]
+include = ["core*", "data*", "adapters*", "qc*", "export*", "presets*",
+           "panels*", "ui_web*"]
+exclude = ["tests*", "dev*", "benchmarks*"]
+
+[tool.setuptools.package-data]
+# The SOP preset JSONs are data, not code — without this they are omitted
+# from the wheel and an installed copy has no protocols to design against.
+presets = ["default_presets/*.json", "user_presets/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
+[tool.coverage.run]
+source = ["core", "adapters", "qc", "export", "data"]
+omit = ["*/tests/*", "ui_web/*", "dev/*", "benchmarks/*"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 45
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true

@@ -1,0 +1,46 @@
+# ──────────────────────────────────────────────────────────────
+# Muscle cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Human Cell Atlas
+# Species: Homo sapiens
+# ──────────────────────────────────────────────────────────────
+
+category: muscle
+species: "Homo sapiens"
+
+cell_types:
+
+  cardiomyocyte:
+    label: "Cardiomyocyte"
+    aliases: ["Cardiac muscle cell"]
+    markers:
+      - TNNT2
+      - MYH7
+      - MYH6
+      - ACTC1
+      - RYR2
+      - MYL2
+    mutations: []
+
+  skeletal_muscle:
+    label: "Skeletal muscle fiber"
+    aliases: ["Myocyte", "Myofiber"]
+    markers:
+      - MYH1
+      - MYH2
+      - ACTA1
+      - TTN
+      - CKM
+      - DES
+    mutations: []
+
+  smooth_muscle_visceral:
+    label: "Visceral smooth muscle"
+    aliases: ["GI smooth muscle"]
+    markers:
+      - ACTA2
+      - MYH11
+      - DES
+      - CNN1
+      - ACTG2
+      - CALD1
+    mutations: []

@@ -1,115 +1,235 @@
-"""NCBI RefSeq adapter using Biopython Entrez."""
+"""NCBI RefSeq adapter using Biopython Entrez.
+
+Raises typed errors from ``core.errors`` so the pipeline can tell a gene
+that is genuinely absent (``TranscriptNotFound``) apart from one we
+simply failed to retrieve (``AdapterRateLimited`` / ``AdapterUnavailable``).
+"""
 from __future__ import annotations
 import json
 import logging
+import time
+import urllib.error
+from dataclasses import asdict
 from pathlib import Path
+
 from adapters.base import TranscriptAdapter, TranscriptRecord
+from core.errors import (
+    AdapterRateLimited, AdapterResponseError, AdapterUnavailable,
+    TranscriptNotFound,
+)
 
 log = logging.getLogger(__name__)
 CACHE_DIR = Path(__file__).parent.parent / ".cache" / "ncbi"
 
-# NCBI recommends max 3 requests/second; timeout prevents indefinite hangs
-_ENTREZ_TIMEOUT = 30  # seconds
+# NCBI policy: max 3 requests/second without an API key.
+_ENTREZ_TIMEOUT = 30      # seconds, applied to every Entrez socket call
+_MIN_REQUEST_INTERVAL = 0.34   # ~3 req/s
+
+_SOURCE = "NCBI"
+_last_request_at: float = 0.0
+
+
+def _throttle() -> None:
+    """Sleep just enough to stay under NCBI's 3 requests/second policy."""
+    global _last_request_at
+    elapsed = time.monotonic() - _last_request_at
+    if elapsed < _MIN_REQUEST_INTERVAL:
+        time.sleep(_MIN_REQUEST_INTERVAL - elapsed)
+    _last_request_at = time.monotonic()
+
+
+def _classify_http_error(e: urllib.error.HTTPError, identifier: str):
+    """Translate an HTTP error into the right typed exception."""
+    if e.code == 429:
+        retry_after = None
+        try:
+            raw = e.headers.get("Retry-After") if e.headers else None
+            retry_after = float(raw) if raw else None
+        except (TypeError, ValueError):
+            retry_after = None
+        return AdapterRateLimited(
+            "rate limited by NCBI", source=_SOURCE, identifier=identifier,
+            retry_after=retry_after,
+        )
+    if e.code in (401, 403):
+        return AdapterUnavailable(
+            f"access denied (HTTP {e.code}) — check your Entrez email/API key",
+            source=_SOURCE, identifier=identifier,
+        )
+    if e.code >= 500:
+        return AdapterUnavailable(
+            f"NCBI server error (HTTP {e.code}: {e.reason})",
+            source=_SOURCE, identifier=identifier,
+        )
+    return AdapterResponseError(
+        f"HTTP {e.code}: {e.reason}", source=_SOURCE, identifier=identifier)
 
 
 class NCBIRefSeqAdapter(TranscriptAdapter):
-    def __init__(self, email: str = "user@example.com"):
+    def __init__(self, email: str = "user@example.com", api_key: str | None = None):
         self.email = email
+        self.api_key = api_key
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    def fetch_by_gene(self, gene_symbol: str, species: str = "Homo sapiens") -> list[TranscriptRecord]:
-        # Include species in cache key to avoid cross-species collisions
+    def _entrez(self):
+        """Import and configure Entrez, or raise AdapterUnavailable."""
+        try:
+            from Bio import Entrez, SeqIO
+        except ImportError as e:
+            raise AdapterUnavailable(
+                "Biopython is not installed — run `pip install biopython`",
+                source=_SOURCE,
+            ) from e
+        Entrez.email = self.email
+        if self.api_key:
+            Entrez.api_key = self.api_key
+        return Entrez, SeqIO
+
+    def fetch_by_gene(self, gene_symbol: str,
+                      species: str = "Homo sapiens") -> list[TranscriptRecord]:
+        """Fetch RefSeq mRNA transcripts for a gene.
+
+        Raises:
+            TranscriptNotFound: NCBI has no matching RefSeq mRNA.
+            AdapterRateLimited: throttled; back off and retry.
+            AdapterUnavailable: network down or Biopython missing.
+            AdapterResponseError: NCBI returned an unparseable payload.
+        """
         cache_key = f"gene_{species}_{gene_symbol}"
         cached = self._check_cache(cache_key)
         if cached:
             return cached
+
+        Entrez, SeqIO = self._entrez()
+        org = species.replace(" ", "+")
+        query = (f"{gene_symbol}[Gene Name] AND {org}[Organism] "
+                 f"AND RefSeq[Filter] AND mRNA[Filter]")
+
         try:
-            from Bio import Entrez, SeqIO
-            Entrez.email = self.email
-            # Search for RefSeq mRNA
-            org = species.replace(" ", "+")
-            query = f"{gene_symbol}[Gene Name] AND {org}[Organism] AND RefSeq[Filter] AND mRNA[Filter]"
-            handle = Entrez.esearch(db="nucleotide", term=query, retmax=10)
-            result = Entrez.read(handle)
-            handle.close()
-
-            ids = result.get("IdList", [])
-            if not ids:
-                return []
-
-            records = []
-            handle = Entrez.efetch(db="nucleotide", id=ids, rettype="fasta", retmode="text")
-            for rec in SeqIO.parse(handle, "fasta"):
-                tr = TranscriptRecord(
-                    transcript_id=rec.id,
-                    gene_symbol=gene_symbol,
-                    species=species,
-                    sequence=str(rec.seq),
-                    source="NCBI",
-                    description=rec.description,
-                )
-                records.append(tr)
-            handle.close()
-            self._write_cache(cache_key, records)
-            return records
-        except ImportError:
-            log.error("Biopython not installed — cannot use NCBI adapter")
-            return []
+            _throttle()
+            with Entrez.esearch(db="nucleotide", term=query, retmax=10) as handle:
+                result = Entrez.read(handle)
+        except urllib.error.HTTPError as e:
+            raise _classify_http_error(e, gene_symbol) from e
+        except urllib.error.URLError as e:
+            raise AdapterUnavailable(f"network error: {e.reason}",
+                                     source=_SOURCE, identifier=gene_symbol) from e
         except OSError as e:
-            log.error(f"NCBI network error for {gene_symbol}: {e}")
-            return []
-        except Exception as e:
-            log.error(f"NCBI unexpected error for {gene_symbol}: {type(e).__name__}: {e}")
-            return []
+            raise AdapterUnavailable(f"network error: {e}",
+                                     source=_SOURCE, identifier=gene_symbol) from e
+        except (RuntimeError, ValueError) as e:
+            raise AdapterResponseError(f"malformed esearch response: {e}",
+                                       source=_SOURCE, identifier=gene_symbol) from e
+
+        ids = result.get("IdList", [])
+        if not ids:
+            raise TranscriptNotFound(
+                f"no RefSeq mRNA in {species}", source=_SOURCE, identifier=gene_symbol)
+
+        try:
+            _throttle()
+            records = []
+            with Entrez.efetch(db="nucleotide", id=ids,
+                               rettype="fasta", retmode="text") as handle:
+                for rec in SeqIO.parse(handle, "fasta"):
+                    records.append(TranscriptRecord(
+                        transcript_id=rec.id,
+                        gene_symbol=gene_symbol,
+                        species=species,
+                        sequence=str(rec.seq),
+                        source=_SOURCE,
+                        description=rec.description,
+                    ))
+        except urllib.error.HTTPError as e:
+            raise _classify_http_error(e, gene_symbol) from e
+        except urllib.error.URLError as e:
+            raise AdapterUnavailable(f"network error: {e.reason}",
+                                     source=_SOURCE, identifier=gene_symbol) from e
+        except OSError as e:
+            raise AdapterUnavailable(f"network error: {e}",
+                                     source=_SOURCE, identifier=gene_symbol) from e
+        except ValueError as e:
+            raise AdapterResponseError(f"malformed FASTA: {e}",
+                                       source=_SOURCE, identifier=gene_symbol) from e
+
+        if not records:
+            raise TranscriptNotFound(
+                "esearch returned ids but efetch yielded no sequences",
+                source=_SOURCE, identifier=gene_symbol)
+
+        self._write_cache(cache_key, records)
+        return records
 
     def fetch_by_id(self, transcript_id: str) -> TranscriptRecord | None:
+        """Fetch a single transcript by accession.
+
+        Returns None only when the accession is absent; retrieval
+        failures raise.
+        """
         cached = self._check_cache(f"id_{transcript_id}")
         if cached:
             return cached[0]
+
+        Entrez, SeqIO = self._entrez()
         try:
-            from Bio import Entrez, SeqIO
-            Entrez.email = self.email
-            handle = Entrez.efetch(db="nucleotide", id=transcript_id, rettype="fasta", retmode="text")
-            rec = next(SeqIO.parse(handle, "fasta"))
-            handle.close()
-            tr = TranscriptRecord(
-                transcript_id=rec.id,
-                gene_symbol="",
-                species="",
-                sequence=str(rec.seq),
-                source="NCBI",
-                description=rec.description,
-            )
-            self._write_cache(f"id_{transcript_id}", [tr])
-            return tr
-        except ImportError:
-            log.error("Biopython not installed — cannot use NCBI adapter")
-            return None
-        except OSError as e:
-            log.error(f"NCBI network error for {transcript_id}: {e}")
-            return None
+            _throttle()
+            with Entrez.efetch(db="nucleotide", id=transcript_id,
+                               rettype="fasta", retmode="text") as handle:
+                rec = next(SeqIO.parse(handle, "fasta"))
         except StopIteration:
-            log.warning(f"NCBI returned no records for {transcript_id}")
-            return None
-        except Exception as e:
-            log.error(f"NCBI unexpected error for {transcript_id}: {type(e).__name__}: {e}")
-            return None
+            raise TranscriptNotFound("accession returned no records",
+                                     source=_SOURCE, identifier=transcript_id) from None
+        except urllib.error.HTTPError as e:
+            raise _classify_http_error(e, transcript_id) from e
+        except urllib.error.URLError as e:
+            raise AdapterUnavailable(f"network error: {e.reason}",
+                                     source=_SOURCE, identifier=transcript_id) from e
+        except OSError as e:
+            raise AdapterUnavailable(f"network error: {e}",
+                                     source=_SOURCE, identifier=transcript_id) from e
+        except ValueError as e:
+            raise AdapterResponseError(f"malformed FASTA: {e}",
+                                       source=_SOURCE, identifier=transcript_id) from e
+
+        tr = TranscriptRecord(
+            transcript_id=rec.id,
+            gene_symbol="",
+            species="",
+            sequence=str(rec.seq),
+            source=_SOURCE,
+            description=rec.description,
+        )
+        self._write_cache(f"id_{transcript_id}", [tr])
+        return tr
 
     def is_available(self) -> bool:
         try:
-            from Bio import Entrez
+            import Bio.Entrez  # noqa: F401
             return True
         except ImportError:
             return False
 
-    def _check_cache(self, key: str):
+    # ── Cache ────────────────────────────────────────────────
+
+    def _check_cache(self, key: str) -> list[TranscriptRecord] | None:
         path = CACHE_DIR / f"{key}.json"
-        if path.exists():
+        if not path.exists():
+            return None
+        try:
             data = json.loads(path.read_text())
             return [TranscriptRecord(**r) for r in data]
-        return None
+        except (json.JSONDecodeError, TypeError, OSError) as e:
+            # A corrupt cache entry must never break a run — drop it.
+            log.warning("Discarding corrupt NCBI cache entry %s: %s", key, e)
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            return None
 
-    def _write_cache(self, key, records):
-        from dataclasses import asdict
+    def _write_cache(self, key: str, records: list[TranscriptRecord]) -> None:
         path = CACHE_DIR / f"{key}.json"
-        path.write_text(json.dumps([asdict(r) for r in records]))
+        try:
+            path.write_text(json.dumps([asdict(r) for r in records]))
+        except OSError as e:
+            log.warning("Could not write NCBI cache entry %s: %s", key, e)

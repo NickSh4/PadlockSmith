@@ -1,0 +1,53 @@
+site_name: Padlock Probe Designer
+site_description: Automated padlock probe design for spatial transcriptomics
+site_url: https://nickshakari.github.io/padlock-designer/
+repo_url: https://github.com/nickshakari/padlock-designer
+repo_name: nickshakari/padlock-designer
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.expand
+    - content.code.copy
+    - search.highlight
+
+nav:
+  - Home: index.md
+  - Getting Started:
+    - Installation: getting-started/installation.md
+    - Quick Start: getting-started/quickstart.md
+  - User Guide:
+    - CLI Reference: guide/cli-reference.md
+    - Protocols: guide/protocols.md
+    - Variant-Aware Design: guide/variant-design.md
+    - Scoring & QC: guide/scoring.md
+    - Custom Presets: guide/presets.md
+  - Architecture: architecture.md
+  - Changelog: changelog.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - toc:
+      permalink: true
+  - tables

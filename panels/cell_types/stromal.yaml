@@ -1,0 +1,106 @@
+# ──────────────────────────────────────────────────────────────
+# Stromal / Mesenchymal cell-type signatures
+# Sources: PanglaoDB, CellMarker 2.0, Human Cell Atlas
+# Species: Homo sapiens
+# ──────────────────────────────────────────────────────────────
+
+category: stromal
+species: "Homo sapiens"
+
+cell_types:
+
+  fibroblast:
+    label: "Fibroblast"
+    aliases: ["Fb"]
+    markers:
+      - COL1A1
+      - COL1A2
+      - DCN
+      - LUM
+      - VIM
+      - PDGFRA
+    mutations: []
+
+  myofibroblast:
+    label: "Myofibroblast"
+    aliases: ["Activated fibroblast", "CAF"]
+    markers:
+      - ACTA2
+      - TAGLN
+      - MYL9
+      - COL1A1
+      - FAP
+      - POSTN
+    mutations: []
+
+  pericyte:
+    label: "Pericyte"
+    aliases: ["Mural cell"]
+    markers:
+      - RGS5
+      - PDGFRB
+      - NOTCH3
+      - KCNJ8
+      - ABCC9
+      - DLK1
+    mutations: []
+
+  smooth_muscle:
+    label: "Smooth muscle cell"
+    aliases: ["vSMC", "SMC"]
+    markers:
+      - ACTA2
+      - MYH11
+      - TAGLN
+      - CNN1
+      - DES
+      - MYLK
+    mutations: []
+
+  mesenchymal_stem:
+    label: "Mesenchymal stem cell"
+    aliases: ["MSC", "Mesenchymal stromal cell"]
+    markers:
+      - NT5E
+      - THY1
+      - ENG
+      - ITGB1
+      - ALCAM
+      - VCAM1
+    mutations: []
+
+  adipocyte:
+    label: "Adipocyte"
+    aliases: ["Fat cell"]
+    markers:
+      - ADIPOQ
+      - LEP
+      - FABP4
+      - PPARG
+      - PLIN1
+      - CFD
+    mutations: []
+
+  osteoblast:
+    label: "Osteoblast"
+    aliases: ["Bone-forming cell"]
+    markers:
+      - RUNX2
+      - SP7
+      - BGLAP
+      - SPP1
+      - COL1A1
+      - ALPL
+    mutations: []
+
+  chondrocyte:
+    label: "Chondrocyte"
+    aliases: ["Cartilage cell"]
+    markers:
+      - SOX9
+      - COL2A1
+      - ACAN
+      - COL11A1
+      - COMP
+      - MATN3
+    mutations: []
