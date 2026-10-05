@@ -1,5 +1,9 @@
 # Padlock Probe Designer
 
+> **Lab-internal, pre-publication.** This repository is private. Lab members:
+> start with [docs/LAB_SETUP.md](docs/LAB_SETUP.md). Please don't redistribute
+> the code or anything in `validation/` until the paper is out.
+
 An open-source tool for automated padlock probe design across multiple ligation protocols, with composite scoring, variant-aware design, and multi-species support.
 
 Padlock Probe Designer automates the design of padlock (molecular inversion) probes for in-situ sequencing methods including HybISS, SCRINSHOT, and related spatial transcriptomics workflows. It replaces manual probe design with a reproducible, scored pipeline that handles transcript fetching, candidate generation, thermodynamic filtering, off-target checking, and export to common ordering formats.
@@ -22,7 +26,7 @@ Padlock Probe Designer automates the design of padlock (molecular inversion) pro
 
 ```bash
 # Clone the repository
-git clone https://github.com/nickshakari/padlock-designer.git
+git clone https://github.com/<OWNER>/padlock-designer.git   # private — see docs/LAB_SETUP.md
 cd padlock-designer
 
 # Install with pip (requires Python >= 3.11)

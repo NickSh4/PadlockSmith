@@ -1,11 +1,12 @@
 name: Deploy Docs
 
+# Manual only. GitHub Pages sites are public even when built from a private
+# repository (outside GitHub Enterprise), and on a free plan Pages is not
+# available for private repos at all. While the repo is lab-internal, read the
+# docs locally instead:  pip install mkdocs-material && mkdocs serve
+# Restore the push trigger at public launch.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - 'mkdocs.yml'
+  workflow_dispatch:
 
 permissions:
   contents: write

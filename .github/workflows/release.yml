@@ -1,8 +1,14 @@
 name: Release to PyPI
 
+# Manual only. While the repository is private (lab-internal, pre-publication),
+# publishing to PyPI would make the package public. Previously this ran on every
+# GitHub release. Re-enable the `release` trigger only at public launch:
+#
+#   on:
+#     release:
+#       types: [published]
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 
 permissions:
   id-token: write  # trusted publishing

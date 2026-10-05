@@ -1,7 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(find \"C:\\\\Users\\\\nicks\\\\OneDrive\\\\Skrivbord\\\\Work_n_school\\\\ScilifeLabs\\\\09_Resources\\\\PadLockProbes + Primers\\\\padlock_designer\" -type f -name \"*.md\" -o -name \"*.txt\" -o -name \"*.rst\" 2>/dev/null | head -20)"
-    ]
-  }
-}
