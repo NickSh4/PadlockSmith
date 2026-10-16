@@ -141,40 +141,25 @@ def find_cds_start_with_context(mrna_seq: str, gene: str = "") -> tuple[Optional
 
     Returns (cds_start_index, method_description).
     """
-    seq = mrna_seq.upper()
+    seq = mrna_seq.upper().replace("U", "T")
 
-    # Strategy 1: Look for Kozak-like context around ATG
-    # Kozak consensus: [A/G]ccATGG
-    best_pos = None
-    best_score = -1
-
+    # The real start opens the longest ORF; upstream ATGs in the 5' UTR open short uORFs.
+    # shortcut: guesses from sequence alone; use the transcript's annotated CDS when available.
+    best_pos, best_codons = None, -1
     for i in range(len(seq) - 2):
         if seq[i:i + 3] != "ATG":
             continue
+        codons = 0
+        for j in range(i, len(seq) - 2, 3):
+            codons += 1
+            if seq[j:j + 3] in ("TAA", "TAG", "TGA"):
+                break
+        if codons > best_codons:
+            best_pos, best_codons = i, codons
 
-        score = 0
-        # Position -3 from A: strong Kozak has A or G
-        if i >= 3 and seq[i - 3] in "AG":
-            score += 3
-        # Position +4 from A (= +1 from G): strong Kozak has G
-        if i + 3 < len(seq) and seq[i + 3] == "G":
-            score += 2
-        # Earlier ATG = more likely to be real start
-        score += max(0, 10 - i // 100)
-
-        if score > best_score:
-            best_score = score
-            best_pos = i
-
-    if best_pos is not None:
-        return best_pos, f"ATG at pos {best_pos} (Kozak score {best_score})"
-
-    # Fallback: first ATG
-    idx = seq.find("ATG")
-    if idx >= 0:
-        return idx, f"First ATG at pos {idx} (no Kozak context)"
-
-    return None, "No ATG found in sequence"
+    if best_pos is None:
+        return None, "No ATG found in sequence"
+    return best_pos, f"ATG at pos {best_pos} opens the longest ORF ({best_codons} codons)"
 
 
 def cds_pos_to_mrna_pos(cds_pos: int, cds_start: int) -> int:

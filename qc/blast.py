@@ -149,7 +149,7 @@ def run_blast(
 
 def check_arm_specificity(
     arm_seq: str,
-    target_transcript_id: str,
+    target_transcript_id,
     identity_threshold: float = 85.0,
     min_aligned: int = 15,
     databases: list[str] | None = None,
@@ -165,7 +165,12 @@ def check_arm_specificity(
 
         Never returns True when BLAST failed to execute. An unknown
         result must not be mistaken for a clean one.
+
+    target_transcript_id may be one ID or a collection (all isoforms of the
+    target gene); hits on any of them are on-target.
     """
+    own_ids = ([target_transcript_id] if isinstance(target_transcript_id, str)
+               else list(target_transcript_id))
     if not blast_available():
         return None, ["BLAST not available locally; specificity UNKNOWN "
                       "(install BLAST+ or use the k-mer prefilter)"], 0
@@ -188,7 +193,8 @@ def check_arm_specificity(
             passes = None
             continue
 
-        off_targets = [h for h in hits if target_transcript_id not in h.subject_id]
+        off_targets = [h for h in hits
+                       if not any(tid in h.subject_id for tid in own_ids)]
         total_off_targets += len(off_targets)
         if off_targets:
             if passes is not None:

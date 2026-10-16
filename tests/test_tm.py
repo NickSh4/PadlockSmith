@@ -38,3 +38,13 @@ def test_tm_consistency():
 def test_basic_tm():
     seq = "ATGC"
     assert basic_tm(seq) == 2 * 2 + 4 * 2  # 2 AT + 2 GC = 12
+
+
+def test_arm_tm_uses_profile_buffer():
+    from dataclasses import replace
+    from core.tm import arm_tm
+    from data.models import RestraintsProfile
+    seq = "ATCGATCGATCGATCGATCG"
+    r = RestraintsProfile(formamide_pct=10.0)
+    assert abs(arm_tm(seq, replace(r, formamide_pct=0)) - arm_tm(seq, r) - 6.5) <= 0.1
+    assert arm_tm(seq, replace(r, na_conc=1.0)) > arm_tm(seq, r)

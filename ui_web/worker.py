@@ -1,65 +1,88 @@
-"""Pipeline runner for the web UI.
-
-Uses a plain `threading.Thread` and a shared `WebAppState.log_lines` list
-that the Design page polls via `ui.timer`. This avoids dragging async
-into the design pipeline, which remains a synchronous Python function.
-"""
+"""Background design run for one project. Pages poll `runner.lines` with ui.timer."""
 from __future__ import annotations
 import threading
-from typing import Callable, Any
 
 from core.pipeline import run_pipeline, run_variant_pipeline
+from core.restraints import build_active, load_all_presets
+from core.variants import parse_hgvs_batch
+from data import project_store as store
+from data.models import Protocol, SPECIES_REGISTRY
 
-from .state import state
+
+def preset_id(protocol: Protocol | str) -> str:
+    return f"{Protocol(protocol).value.lower()}_sop_default"
 
 
-class WebPipelineRunner:
-    """Run `run_pipeline` (or variant variant) off the request thread."""
+def design_project(slug: str, log, cancel: threading.Event) -> None:
+    """Run every panel of the project and merge the probes (locked probes survive)."""
+    meta = store.load_meta(slug)
+    presets = load_all_presets()
+    common = dict(species=meta["species"], transcript_source=meta["source"],
+                  local_fasta_path=meta["fasta_path"], lbar_map=meta["barcodes"],
+                  genome_build=getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "GRCh38"),
+                  on_progress=log, cancel_event=cancel)
+    new, ran, not_found, failed = [], set(), set(), {}
+    for panel, proto_value in meta["panels"].items():
+        proto = Protocol(proto_value)
+        active = build_active(presets[preset_id(proto)], meta["overrides"].get(panel, {}))
+        if panel == "expression" and meta["genes"]:
+            result = run_pipeline(meta["genes"], active, proto, **common)
+        elif panel == "mutation" and meta["variants"]:
+            variants, _ = parse_hgvs_batch("\n".join(meta["variants"]))
+            for v in variants:
+                v.generate_wt = meta["generate_wt"]
+            result = run_variant_pipeline(variants, active, proto, **common)
+        else:
+            continue
+        ran.add(panel)
+        new += result.candidates
+        not_found |= set(result.genes_not_found)
+        failed.update(result.genes_failed)
+    if cancel.is_set():
+        log("Cancelled; nothing was saved.")
+        return
+    meta = store.load_meta(slug)
+    meta["genes_not_found"], meta["genes_failed"] = sorted(not_found), failed
+    store.save_meta(slug, meta)
+    if ran:
+        store.merge_design(slug, new, ran)
+        store.log(slug, "designed", f"{len(new)} probes · {', '.join(sorted(ran))}")
+    log(f"Done · {len(new)} probes designed")
+
+
+class Runner:
+    """One design run at a time (single-user desktop tool)."""
 
     def __init__(self):
+        self.lines: list[str] = []
+        self.slug: str | None = None
+        self.error: str | None = None
         self._thread: threading.Thread | None = None
-        self._cancel_event = threading.Event()
+        self._cancel = threading.Event()
 
     @property
-    def is_running(self) -> bool:
+    def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def cancel(self) -> None:
-        self._cancel_event.set()
-
-    def run(self, kwargs: dict, variant_mode: bool = False,
-            on_done: Callable[[Any], None] | None = None,
-            on_failed: Callable[[str], None] | None = None) -> None:
-        """Start the pipeline thread. Returns immediately."""
-        if self.is_running:
-            return
-
-        self._cancel_event = threading.Event()
-        kwargs = dict(kwargs)
-        kwargs["on_progress"] = self._append_log
-        kwargs["cancel_event"] = self._cancel_event
+    def start(self, slug: str) -> bool:
+        if self.running:
+            return False
+        self.lines, self.slug, self.error = [], slug, None
+        self._cancel = threading.Event()
 
         def target():
-            state.is_running = True
             try:
-                fn = run_variant_pipeline if variant_mode else run_pipeline
-                result = fn(**kwargs)
-                state.pipeline_result = result
-                state.is_running = False
-                if on_done:
-                    on_done(result)
-            except Exception as e:  # noqa: BLE001
-                state.is_running = False
-                self._append_log(f"FATAL: {e}")
-                if on_failed:
-                    on_failed(str(e))
+                design_project(slug, self.lines.append, self._cancel)
+            except Exception as e:  # noqa: BLE001 — shown to the user, run state stays consistent
+                self.error = str(e)
+                self.lines.append(f"FAILED: {e}")
 
         self._thread = threading.Thread(target=target, daemon=True)
         self._thread.start()
+        return True
 
-    @staticmethod
-    def _append_log(msg: str) -> None:
-        state.log_lines.append(msg)
+    def cancel(self) -> None:
+        self._cancel.set()
 
 
-runner = WebPipelineRunner()
+runner = Runner()

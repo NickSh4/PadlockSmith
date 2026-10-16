@@ -11,7 +11,7 @@ from core.sequence import (
     reverse_complement, gc_content, max_homopolymer,
     is_purine, dna_to_rna_notation, mRNA_base_to_rN
 )
-from core.tm import calc_tm
+from core.tm import arm_tm
 
 
 class ProtocolStrategy(ABC):
@@ -19,7 +19,7 @@ class ProtocolStrategy(ABC):
     protocol: Protocol
 
     @abstractmethod
-    def build_rn_suffix(self, target: ProbeTarget, arm3_seq: str, r: RestraintsProfile) -> str:
+    def build_rn_suffix(self, target: ProbeTarget, junction_idx: int, r: RestraintsProfile) -> str:
         """Return the rN/RNA suffix string in IDT notation."""
         ...
 
@@ -58,11 +58,9 @@ class ProtocolStrategy(ABC):
         if n < r.arm_length_min or n > r.arm_length_max:
             issues.append(("error", f"{arm_name} length {n} outside [{r.arm_length_min}, {r.arm_length_max}]"))
 
-        gc = gc_content(seq)
-        if gc < r.gc_min or gc > r.gc_max:
-            issues.append(("warning", f"{arm_name} GC={gc:.2f} outside [{r.gc_min}, {r.gc_max}]"))
+        # GC is a whole-target filter in the designer, not a per-arm rule.
 
-        tm = calc_tm(seq)
+        tm = arm_tm(seq, r)
         if tm < r.tm_min or tm > r.tm_max:
             issues.append(("warning", f"{arm_name} Tm={tm:.1f}°C outside [{r.tm_min}, {r.tm_max}]"))
 
@@ -76,7 +74,7 @@ class ProtocolStrategy(ABC):
 class ProtocolKOD(ProtocolStrategy):
     protocol = Protocol.KOD
 
-    def build_rn_suffix(self, target: ProbeTarget, arm3_seq: str, r: RestraintsProfile) -> str:
+    def build_rn_suffix(self, target: ProbeTarget, junction_idx: int, r: RestraintsProfile) -> str:
         # Single discriminatory rN at 3' end, complement of mRNA base at junction
         if target.variant_pos is not None:
             # SNV mode: rN = complement of variant base
@@ -84,11 +82,7 @@ class ProtocolKOD(ProtocolStrategy):
         else:
             # Gene detection: rN = complement of junction base on mRNA
             # Junction base = the mRNA base right at the 3' arm boundary
-            junction_idx = target.target_start + (len(arm3_seq))  # approx
-            if junction_idx < len(target.mrna_sequence):
-                mrna_base = target.mrna_sequence[junction_idx]
-            else:
-                mrna_base = "A"
+            mrna_base = target.mrna_sequence[junction_idx]
         return mRNA_base_to_rN(mrna_base)
 
     def assemble_probe(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
@@ -127,13 +121,12 @@ class ProtocolT4RNL2(ProtocolStrategy):
     """
     protocol = Protocol.T4RNL2
 
-    def build_rn_suffix(self, target: ProbeTarget, arm3_seq: str, r: RestraintsProfile) -> str:
+    def build_rn_suffix(self, target: ProbeTarget, junction_idx: int, r: RestraintsProfile) -> str:
         # Single discriminatory rN at 3' end — same as KOD
         if target.variant_pos is not None:
             mrna_base = target.variant_alt or target.mrna_sequence[target.target_start + target.variant_pos]
         else:
-            junction_idx = target.target_start + len(arm3_seq)
-            mrna_base = target.mrna_sequence[junction_idx] if junction_idx < len(target.mrna_sequence) else "A"
+            mrna_base = target.mrna_sequence[junction_idx]
         return mRNA_base_to_rN(mrna_base)
 
     def assemble_probe(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
@@ -159,7 +152,7 @@ class ProtocolT4RNL2(ProtocolStrategy):
 class ProtocolSCRINSHOT(ProtocolStrategy):
     protocol = Protocol.SCRINSHOT
 
-    def build_rn_suffix(self, target: ProbeTarget, arm3_seq: str, r: RestraintsProfile) -> str:
+    def build_rn_suffix(self, target: ProbeTarget, junction_idx: int, r: RestraintsProfile) -> str:
         return ""  # No rN for SCRINSHOT
 
     def assemble_probe(self, c: ProbeCandidate, r: RestraintsProfile) -> str:

@@ -6,7 +6,7 @@ The UI is the NiceGUI/HTML web app under `ui_web/`. The backend modules
 
     python app.py                 Browser tab at http://127.0.0.1:8080
     python app.py --native        PyWebView desktop window (no browser)
-    python app.py --light         Light Padlock theme
+    python app.py --dark          Dark theme (light is the default)
     python app.py --headless      Verify all imports without opening a window
 """
 from __future__ import annotations
@@ -19,10 +19,10 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 
-def main(native: bool = False, light: bool = False) -> None:
+def main(native: bool = False, dark: bool = False) -> None:
     """Launch the Padlock Probe Designer web UI."""
     from ui_web.main import run as run_web
-    run_web(native=native, light=light)
+    run_web(native=native, dark=dark)
 
 
 def verify_imports() -> bool:
@@ -42,21 +42,18 @@ def verify_imports() -> bool:
         "core.logger",
         "data.models",
         "data.project_io",
+        "data.project_store",
         "export.csv_export",
         "export.idt_export",
         # UI
         "ui_web.palette",
-        "ui_web.state",
         "ui_web.worker",
         "ui_web.layout",
         "ui_web.main",
-        "ui_web.page_setup",
-        "ui_web.page_panel",
-        "ui_web.page_variants",
-        "ui_web.page_params",
-        "ui_web.page_design",
-        "ui_web.page_results",
-        "ui_web.page_export",
+        "ui_web.page_projects",
+        "ui_web.page_new",
+        "ui_web.page_project",
+        "ui_web.page_library",
     ]
     for mod in modules:
         try:
@@ -77,4 +74,4 @@ if __name__ == "__main__":
     args = set(sys.argv[1:])
     if "--headless" in args:
         sys.exit(0 if verify_imports() else 1)
-    main(native="--native" in args, light="--light" in args)
+    main(native="--native" in args, dark="--dark" in args)

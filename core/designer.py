@@ -9,8 +9,8 @@ from data.models import (
     ProbeTarget, ProbeCandidate, RestraintsProfile, ActiveRestraints,
     Protocol, ANCHORS, ProvenanceMetadata, QCReport, APP_VERSION
 )
-from core.sequence import reverse_complement, gc_content, max_homopolymer
-from core.tm import calc_tm
+from core.sequence import reverse_complement, gc_content, max_homopolymer, mRNA_base_to_rN
+from core.tm import arm_tm
 from core.protocols import get_strategy
 from core.scoring import compute_score, rank_candidates
 from qc.kmer import KmerIndex, update_qc_report_kmer
@@ -130,8 +130,8 @@ def design_probes(
 
                     # Quick filters
                     gc3, gc5 = gc_content(arm3), gc_content(arm5)
-                    if not (r.gc_min <= gc3 <= r.gc_max
-                            and r.gc_min <= gc5 <= r.gc_max):
+                    # GC on the whole target (both arms), like the SCRINSHOT/Moldia designers
+                    if not (r.gc_min <= gc_content(arm3 + arm5) <= r.gc_max):
                         _fail_gc += 1
                         continue
 
@@ -142,10 +142,8 @@ def design_probes(
 
                     # Tm under the buffer conditions declared by the profile,
                     # not library defaults — see RestraintsProfile.na_conc.
-                    tm3 = calc_tm(arm3, na_conc=r.na_conc, mg_conc=r.mg_conc,
-                                  oligo_conc=r.oligo_conc)
-                    tm5 = calc_tm(arm5, na_conc=r.na_conc, mg_conc=r.mg_conc,
-                                  oligo_conc=r.oligo_conc)
+                    tm3 = arm_tm(arm3, r)
+                    tm5 = arm_tm(arm5, r)
                     if not (r.tm_min <= tm3 <= r.tm_max
                             and r.tm_min <= tm5 <= r.tm_max):
                         _fail_tm_range += 1
@@ -156,14 +154,14 @@ def design_probes(
 
                     # K-mer prefilter (Phase 2)
                     qc = QCReport()
-                    update_qc_report_kmer(qc, arm5, arm3, target.transcript_id,
+                    update_qc_report_kmer(qc, arm5, arm3, target.gene_symbol,
                                           kmer_index, r.kmer_max_hits)
 
                     # Skip if k-mer prefilter fails in strict mode
                     if strict and qc.kmer_pass is False:
                         continue
 
-                    rn = strategy.build_rn_suffix(target, arm3, r)
+                    rn = strategy.build_rn_suffix(target, tstart + jpos, r)
 
                     c = ProbeCandidate(
                         target=target,
@@ -190,8 +188,10 @@ def design_probes(
                     c.total_length = len(c.full_sequence) + (1 if rn else 0)
 
                     # Hairpin QC
-                    hp_pass, hp_dg, _hp_msg = check_hairpin(
-                        c.full_sequence, r.hairpin_dg_threshold)
+                    # Per arm: on the whole ~80 nt probe the heuristic finds a stem in nearly every sequence.
+                    hp_pass, hp_dg, _hp_msg = min(
+                        (check_hairpin(a, r.hairpin_dg_threshold) for a in (arm3, arm5)),
+                        key=lambda h: h[1])
                     c.qc_report.hairpin_pass = hp_pass
                     c.qc_report.hairpin_dg = hp_dg
                     c.hairpin_dg = hp_dg
@@ -293,6 +293,7 @@ def design_variant_probes(
     anchor_name: str = "Anchor1",
     kmer_index: Optional[KmerIndex] = None,
     enable_provenance: bool = False,
+    lbar_seq_wt: Optional[str] = None,
 ) -> list[ProbeCandidate]:
     """Design allele-specific probes with junction locked at the variant position.
 
@@ -404,35 +405,24 @@ def design_variant_probes(
                     modified_3prime = mrna_3prime[:-1] + allele_base
                     arm3 = reverse_complement(modified_3prime)
 
-                # Filters (relaxed for variant probes — we want ALL valid arm combos)
+                # The junction cannot move off the variant, so rule misses are warnings, not
+                # rejections (arm Tm range and homopolymers are warned by validate_arm).
                 gc3, gc5 = gc_content(arm3), gc_content(arm5)
-                if not (r.gc_min <= gc3 <= r.gc_max and r.gc_min <= gc5 <= r.gc_max):
-                    continue
-
-                hp3, hp5 = max_homopolymer(arm3), max_homopolymer(arm5)
-                if hp3 > r.homopolymer_max or hp5 > r.homopolymer_max:
-                    continue
-
-                tm3 = calc_tm(arm3, na_conc=r.na_conc, mg_conc=r.mg_conc,
-                              oligo_conc=r.oligo_conc)
-                tm5 = calc_tm(arm5, na_conc=r.na_conc, mg_conc=r.mg_conc,
-                              oligo_conc=r.oligo_conc)
-                if not (r.tm_min <= tm3 <= r.tm_max and r.tm_min <= tm5 <= r.tm_max):
-                    continue
+                tm3, tm5 = arm_tm(arm3, r), arm_tm(arm5, r)
+                rule_misses = []
+                gc = gc_content(arm3 + arm5)
+                if not (r.gc_min <= gc <= r.gc_max):
+                    rule_misses.append(f"Target GC={gc:.2f} outside [{r.gc_min}, {r.gc_max}]")
                 if abs(tm3 - tm5) > r.tm_delta_max:
-                    continue
+                    rule_misses.append(f"Arm Tm difference {abs(tm3 - tm5):.1f} > {r.tm_delta_max}")
 
                 # K-mer prefilter
                 qc = QCReport()
-                update_qc_report_kmer(qc, arm5, arm3, target.transcript_id,
+                update_qc_report_kmer(qc, arm5, arm3, target.gene_symbol,
                                       kmer_index, r.kmer_max_hits)
 
-                # Build rN for this allele
-                rn = strategy.build_rn_suffix(target, arm3, r)
-                # For KOD/T4RNL2 variant mode: override rN with allele-specific base
-                if has_rn_gap:
-                    from core.sequence import mRNA_base_to_rN
-                    rn = mRNA_base_to_rN(allele_base)
+                # Allele-specific rN (KOD/T4RNL2); SCRINSHOT carries the allele in arm3
+                rn = mRNA_base_to_rN(allele_base) if has_rn_gap else ""
 
                 c = ProbeCandidate(
                     target=target,
@@ -441,7 +431,7 @@ def design_variant_probes(
                     junction_pos=mrna_variant_pos,
                     junction_shift=0,
                     lbar_id=name or lbar_id,
-                    lbar_seq=lbar_seq,
+                    lbar_seq=(lbar_seq_wt or lbar_seq) if target.variant_alt is None else lbar_seq,
                     anchor_name=anchor_name,
                     anchor_seq=anchor.sequence,
                     rn_bases=rn,
@@ -457,12 +447,16 @@ def design_variant_probes(
                 c.idt_notation = strategy.assemble_idt(c, r)
                 c.total_length = len(c.full_sequence) + (1 if rn else 0)
 
-                hp_pass, hp_dg, hp_msg = check_hairpin(c.full_sequence, r.hairpin_dg_threshold)
+                # Per arm: on the whole ~80 nt probe the heuristic finds a stem in nearly every sequence.
+                hp_pass, hp_dg, hp_msg = min(
+                    (check_hairpin(a, r.hairpin_dg_threshold) for a in (arm3, arm5)),
+                    key=lambda h: h[1])
                 c.qc_report.hairpin_pass = hp_pass
                 c.qc_report.hairpin_dg = hp_dg
                 c.hairpin_dg = hp_dg
 
                 _validate_candidate(c, r, strategy, False)
+                c.qc_warnings.extend(rule_misses)
 
                 if enable_provenance:
                     c.provenance = ProvenanceMetadata(

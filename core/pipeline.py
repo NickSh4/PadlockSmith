@@ -281,9 +281,9 @@ def _stage_kmer_index(
     k = active.get("kmer_size")
     kmer_index = KmerIndex(k=k)
     n_seqs = 0
-    for _gene, isoforms in all_sequences.items():
-        for transcript_id, seq in isoforms.items():
-            kmer_index.add_sequence(transcript_id, seq)
+    for gene, isoforms in all_sequences.items():
+        for seq in isoforms.values():
+            kmer_index.add_sequence(gene, seq)  # label by gene: isoforms are not off-targets
             n_seqs += 1
     log.info(f"Indexed {n_seqs} transcript(s)")
     log.info(f"{kmer_index.num_kmers} unique {k}-mers")
@@ -304,6 +304,7 @@ def _stage_blast_qc(
     candidates: list[ProbeCandidate],
     active: ActiveRestraints,
     run_blast: bool,
+    all_sequences: dict[str, dict[str, str]],
     cancel_event: threading.Event | None = None,
 ) -> None:
     """Run BLAST specificity QC over both arms of every candidate.
@@ -336,9 +337,9 @@ def _stage_blast_qc(
         if cancel_event and cancel_event.is_set():
             break
         pass5, _msgs5, hits5 = check_arm_specificity(
-            cand.arm5, target_transcript_id=cand.target.transcript_id, **kwargs)
+            cand.arm5, target_transcript_id=all_sequences[cand.target.gene_symbol].keys(), **kwargs)
         pass3, _msgs3, hits3 = check_arm_specificity(
-            cand.arm3, target_transcript_id=cand.target.transcript_id, **kwargs)
+            cand.arm3, target_transcript_id=all_sequences[cand.target.gene_symbol].keys(), **kwargs)
 
         cand.qc_report.blast_hits_arm5 = hits5
         cand.qc_report.blast_hits_arm3 = hits3
@@ -467,10 +468,11 @@ def select_non_overlapping(
     arm_length: int,
     min_spacing: int = 0,
 ) -> list[ProbeCandidate]:
-    """Select non-overlapping probes using the Moldia greedy algorithm.
+    """Select non-overlapping probes, best-scoring first.
 
-    Walks candidates from the 3' end backwards, taking each probe that
-    clears ``2 * arm_length + min_spacing`` from the last one selected.
+    Walks candidates from best to worst (fewest QC errors, then highest
+    score) and keeps each one whose junction is at least
+    ``2 * arm_length + 1 + min_spacing`` from every probe kept so far.
 
     Args:
         candidates: Scored probe candidates for a single gene.
@@ -483,15 +485,14 @@ def select_non_overlapping(
     if not candidates:
         return []
 
-    sorted_cands = sorted(candidates, key=lambda c: -c.junction_pos)
-    required_spacing = arm_length * 2 + min_spacing
+    required_spacing = arm_length * 2 + 1 + min_spacing  # +1: the junction (rN) base
+    ranked = sorted(candidates, key=lambda c: (
+        len(c.qc_errors), -(c.score.total if c.score else 0.0)))
 
     selected: list[ProbeCandidate] = []
-    last_junction: int | None = None
-    for cand in sorted_cands:
-        if last_junction is None or cand.junction_pos <= last_junction - required_spacing:
+    for cand in ranked:
+        if all(abs(cand.junction_pos - s.junction_pos) >= required_spacing for s in selected):
             selected.append(cand)
-            last_junction = cand.junction_pos
 
     selected.sort(key=lambda c: c.junction_pos)
     return selected
@@ -684,7 +685,8 @@ def run_pipeline(
         # ── 6. BLAST QC ──────────────────────────────────────────
         _stage_blast_qc(log, 6, total_steps,
                         candidates=result.candidates, active=active,
-                        run_blast=run_blast, cancel_event=cancel_event)
+                        run_blast=run_blast, all_sequences=all_sequences,
+                        cancel_event=cancel_event)
 
         # ── 7. Assemble ──────────────────────────────────────────
         _stage_assemble(log, 7, total_steps,
@@ -821,7 +823,9 @@ def run_variant_pipeline(
                 probe_name_mut=v.probe_name_mut,
                 generate_wt=v.generate_wt,
                 lbar_id=v.gene,
-                lbar_seq=lbar_map.get(v.gene, "N" * active.get("lbar_length")),
+                # WT and MUT need different barcodes; missing ones stay N so IDT export refuses them.
+                lbar_seq=lbar_map.get(v.probe_name_mut, "N" * active.get("lbar_length")),
+                lbar_seq_wt=lbar_map.get(v.probe_name_wt, "N" * active.get("lbar_length")),
                 anchor_name=anchor_name,
                 kmer_index=kmer_index,
                 enable_provenance=enable_provenance,
@@ -839,7 +843,8 @@ def run_variant_pipeline(
         # ── 4. BLAST QC ──────────────────────────────────────────
         _stage_blast_qc(log, 4, total_steps,
                         candidates=result.candidates, active=active,
-                        run_blast=run_blast, cancel_event=cancel_event)
+                        run_blast=run_blast, all_sequences=all_sequences,
+                        cancel_event=cancel_event)
 
         # ── 5. Assemble ──────────────────────────────────────────
         _stage_assemble(log, 5, total_steps,

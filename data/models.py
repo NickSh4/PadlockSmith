@@ -145,7 +145,6 @@ class ScoringWeights:
     junction_quality: float = 0.25
     specificity: float = 0.20
     structure: float = 0.10
-    accessibility: float = 0.05
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -164,7 +163,6 @@ class ProbeScore:
     junction_quality: float = 0.0
     specificity: float = 0.0
     structure: float = 0.0
-    accessibility: float = 0.0
     total: float = 0.0
 
     def to_dict(self) -> dict:
@@ -324,6 +322,10 @@ class RestraintsProfile:
     na_conc: float = 0.05      # molar Na+ (0.30 ~= 2xSSC)
     mg_conc: float = 0.0       # molar Mg2+
     oligo_conc: float = 200e-9  # molar probe concentration
+    k_conc: float = 0.0        # molar K+
+    tris_conc: float = 0.0     # molar Tris
+    formamide_pct: float = 0.0  # % v/v, lowers Tm 0.65 C per %
+    dmso_pct: float = 0.0      # % v/v, lowers Tm 0.75 C per %
 
     # Composition
     gc_min: float = 0.30
@@ -345,7 +347,7 @@ class RestraintsProfile:
     # BLAST QC
     blast_identity_threshold: float = 85.0
     blast_min_aligned_length: int = 15
-    blast_databases: list[str] = field(default_factory=lambda: ["refseq_mrna", "genome"])
+    blast_databases: list[str] = field(default_factory=lambda: ["refseq_mrna"])
 
     # Structure QC
     hairpin_dg_threshold: float = -5.0

@@ -80,25 +80,6 @@ def score_structure(c: ProbeCandidate, r: RestraintsProfile) -> float:
     return 0.0
 
 
-def score_accessibility(c: ProbeCandidate, r: RestraintsProfile) -> float:
-    """Score mRNA accessibility. 1.0=highly accessible, 0.0=inaccessible.
-
-    Calls calc_accessibility() from qc.structure to compute the accessibility
-    score for the probe binding site in the target mRNA sequence.
-    """
-    try:
-        from qc import structure as qc_structure
-        # Get accessibility score (0-1) for target mRNA at probe binding site
-        score = qc_structure.calc_accessibility(
-            c.target.mrna_sequence,
-            c.junction_pos
-        )
-        return max(0.0, min(1.0, score))  # Ensure bounds [0, 1]
-    except (ImportError, AttributeError, Exception):
-        # If calc_accessibility not available or raises error, return neutral
-        return 0.5
-
-
 def compute_score(c: ProbeCandidate, r: RestraintsProfile) -> ProbeScore:
     """Compute composite score for a candidate using restraints weights."""
     w = r.weights
@@ -107,15 +88,13 @@ def compute_score(c: ProbeCandidate, r: RestraintsProfile) -> ProbeScore:
     s_jq = score_junction_quality(c, r)
     s_sp = score_specificity(c, r)
     s_st = score_structure(c, r)
-    s_ac = score_accessibility(c, r)
 
     total = (
         w.tm_balance * s_tm +
         w.gc_content * s_gc +
         w.junction_quality * s_jq +
         w.specificity * s_sp +
-        w.structure * s_st +
-        w.accessibility * s_ac
+        w.structure * s_st
     )
 
     return ProbeScore(
@@ -124,7 +103,6 @@ def compute_score(c: ProbeCandidate, r: RestraintsProfile) -> ProbeScore:
         junction_quality=round(s_jq, 4),
         specificity=round(s_sp, 4),
         structure=round(s_st, 4),
-        accessibility=round(s_ac, 4),
         total=round(total, 4),
     )
 

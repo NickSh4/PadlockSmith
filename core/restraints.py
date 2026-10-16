@@ -88,7 +88,7 @@ def check_tm_gc_satisfiable(r: RestraintsProfile) -> str | None:
 
     Returns a human-readable explanation, or None if the windows overlap.
     """
-    from core.tm import calc_tm
+    from core.tm import arm_tm
 
     n = r.arm_length_max
     if n < 2:
@@ -97,8 +97,7 @@ def check_tm_gc_satisfiable(r: RestraintsProfile) -> str | None:
     def _tm_at(gc_fraction: float) -> float:
         n_gc = max(0, min(n, round(n * gc_fraction)))
         seq = ("GC" * n)[:n_gc] + ("AT" * n)[:n - n_gc]
-        return calc_tm(seq, na_conc=r.na_conc, mg_conc=r.mg_conc,
-                       oligo_conc=r.oligo_conc)
+        return arm_tm(seq, r)
 
     tm_at_max_gc = _tm_at(r.gc_max)
     tm_at_min_gc = _tm_at(r.gc_min)

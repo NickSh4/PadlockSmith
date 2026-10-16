@@ -57,7 +57,7 @@ class TestProtocolKOD:
         """KOD should return single rN suffix."""
         strategy = ProtocolKOD()
         target = _make_target()
-        suffix = strategy.build_rn_suffix(target, "GATCGATCGATC", RestraintsProfile(protocol=Protocol.KOD))
+        suffix = strategy.build_rn_suffix(target, 12, RestraintsProfile(protocol=Protocol.KOD))
         assert suffix != "", "KOD should return non-empty rN suffix"
         assert suffix.lower().startswith("r"), "KOD suffix should start with 'r' for RNA base"
 
@@ -132,7 +132,7 @@ class TestProtocolT4RNL2:
         """T4RNL2 should return single rN suffix (same as KOD)."""
         strategy = ProtocolT4RNL2()
         target = _make_target()
-        suffix = strategy.build_rn_suffix(target, "GATCGATCGATC", RestraintsProfile(protocol=Protocol.T4RNL2))
+        suffix = strategy.build_rn_suffix(target, 12, RestraintsProfile(protocol=Protocol.T4RNL2))
         assert suffix != "", "T4RNL2 should return non-empty rN suffix"
         assert suffix.lower().startswith("r"), "T4RNL2 suffix should start with 'r' for RNA base"
 
@@ -166,7 +166,7 @@ class TestProtocolSCRINSHOT:
         """SCRINSHOT should return empty string (no rN)."""
         strategy = ProtocolSCRINSHOT()
         target = _make_target()
-        suffix = strategy.build_rn_suffix(target, "GATCGATCGATC", RestraintsProfile(protocol=Protocol.SCRINSHOT))
+        suffix = strategy.build_rn_suffix(target, 12, RestraintsProfile(protocol=Protocol.SCRINSHOT))
         assert suffix == "", f"SCRINSHOT should return empty rN suffix, got '{suffix}'"
 
     def test_assemble_idt_has_5phos_no_rn(self):

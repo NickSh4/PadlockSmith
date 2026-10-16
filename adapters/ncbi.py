@@ -6,6 +6,7 @@ simply failed to retrieve (``AdapterRateLimited`` / ``AdapterUnavailable``).
 """
 from __future__ import annotations
 import json
+import os
 import logging
 import time
 import urllib.error
@@ -66,8 +67,9 @@ def _classify_http_error(e: urllib.error.HTTPError, identifier: str):
 
 
 class NCBIRefSeqAdapter(TranscriptAdapter):
-    def __init__(self, email: str = "user@example.com", api_key: str | None = None):
-        self.email = email
+    def __init__(self, email: str | None = None, api_key: str | None = None):
+        # NCBI asks for a real contact address and may block anonymous heavy use.
+        self.email = email or os.environ.get("NCBI_EMAIL", "user@example.com")
         self.api_key = api_key
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
 

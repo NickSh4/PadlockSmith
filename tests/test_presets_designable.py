@@ -72,15 +72,16 @@ def test_preset_has_no_consistency_warnings(presets, preset_id):
 def test_preset_declares_buffer_conditions(presets, preset_id):
     """Tm thresholds are meaningless without the buffer they assume.
 
-    The shipped presets target a 2xSSC hybridisation buffer (~300 mM Na+);
-    leaving na_conc at the 50 mM library default silently shifts every Tm
-    by roughly 9 C.
+    Each preset carries its protocol's own buffer: 2x SSC + 10% formamide
+    (T4RNL2), SCRINSHOT's 39 mM Na+ / 75 mM K+ / 10 mM Mg2+ + 20% formamide,
+    and the KOD ligation buffer (50 mM NaCl, 10 mM MgCl2, 10% DMSO).
     """
     p = presets[preset_id]
     assert p.na_conc > 0, f"{preset_id} declares no Na+ concentration"
-    assert 0.15 <= p.na_conc <= 1.0, (
+    assert 0.01 <= p.na_conc <= 1.0, (
         f"{preset_id} na_conc={p.na_conc} M is outside the plausible range "
-        f"for a hybridisation buffer")
+        f"for a hybridisation or ligation buffer")
+    assert 0 <= p.mg_conc <= 0.1
     assert p.oligo_conc > 0
 
 

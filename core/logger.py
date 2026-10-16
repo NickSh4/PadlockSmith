@@ -61,11 +61,12 @@ class PipelineLogger:
         self._logger.setLevel(log_level)
         self._logger.handlers.clear()
 
-        # Console handler (always)
-        console = logging.StreamHandler()
-        console.setLevel(log_level)
-        console.setFormatter(logging.Formatter("%(message)s"))
-        self._logger.addHandler(console)
+        # Console handler only without a callback; callers that pass one already print it.
+        if on_message is None:
+            console = logging.StreamHandler()
+            console.setLevel(log_level)
+            console.setFormatter(logging.Formatter("%(message)s"))
+            self._logger.addHandler(console)
 
         # File handler (if log_dir provided)
         self._log_file: Path | None = None

@@ -20,11 +20,11 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from core.pipeline import run_pipeline, run_variant_pipeline, PipelineResult
+from core.pipeline import run_pipeline, run_variant_pipeline, fetch_sequences_for_genes
 from core.restraints import load_all_presets, build_active
 from core.variants import parse_hgvs_line, parse_hgvs_batch, VariantSpec
 from export.csv_export import export_csv, export_tsv
-from export.idt_export import export_idt_order
+from export.idt_export import export_idt_order, parse_barcodes
 from data.models import Protocol
 
 
@@ -36,6 +36,18 @@ def _log_stderr(msg: str):
 def _log_stdout(msg: str):
     """Print result to stdout."""
     print(msg, flush=True)
+
+
+def _default_preset(protocol: Protocol) -> str:
+    return f"{protocol.value.lower()}_sop_default"
+
+
+def _load_barcodes(path: str | None) -> dict[str, str]:
+    """Read a two-column CSV (name, barcode sequence). Header row optional."""
+    if not path:
+        return {}
+    with open(path, newline="", encoding="utf-8") as f:
+        return parse_barcodes(f)
 
 
 def design_subcommand(args) -> int:
@@ -60,7 +72,7 @@ def design_subcommand(args) -> int:
     run_blast = args.blast
     top_n = args.top_n
     strict = args.strict
-    preset_name = args.preset
+    preset_name = args.preset or _default_preset(protocol)
     json_config = args.json_config
 
     _log_stderr(f"Genes: {', '.join(gene_list)}")
@@ -107,6 +119,7 @@ def design_subcommand(args) -> int:
             run_blast=run_blast,
             max_probes_per_gene=top_n,
             strict=strict,
+            lbar_map=_load_barcodes(args.barcodes),
             on_progress=_log_stderr,
         )
 
@@ -185,7 +198,7 @@ def variant_subcommand(args) -> int:
     transcript_source = args.source
     local_fasta_path = args.fasta_path if args.source == "Local_FASTA" else ""
     run_blast = args.blast
-    preset_name = args.preset
+    preset_name = args.preset or _default_preset(protocol)
     json_config = args.json_config
 
     _log_stderr(f"Species: {species}")
@@ -228,6 +241,7 @@ def variant_subcommand(args) -> int:
             transcript_source=transcript_source,
             local_fasta_path=local_fasta_path,
             run_blast=run_blast,
+            lbar_map=_load_barcodes(args.barcodes),
             on_progress=_log_stderr,
         )
 
@@ -279,6 +293,8 @@ def _design_single_gene_worker(
     json_config: str,
     output_dir: Path,
     output_format: str,
+    isoform_seqs: dict[str, str],
+    lbar_map: dict[str, str],
 ) -> tuple[str, bool]:
     """Worker function for batch design (one gene at a time).
 
@@ -324,6 +340,8 @@ def _design_single_gene_worker(
             transcript_source=transcript_source,
             local_fasta_path=local_fasta_path,
             run_blast=run_blast,
+            isoform_sequences={gene: isoform_seqs},
+            lbar_map=lbar_map,
             on_progress=lambda msg: print(f"[{gene}] {msg}", file=sys.stderr),
         )
 
@@ -401,7 +419,7 @@ def batch_subcommand(args) -> int:
     local_fasta_path = args.fasta_path if args.source == "Local_FASTA" else ""
     run_blast = args.blast
     parallel = args.parallel
-    preset_name = args.preset
+    preset_name = args.preset or _default_preset(protocol)
     json_config = args.json_config
 
     _log_stderr(f"Protocol: {protocol.value}")
@@ -417,9 +435,18 @@ def batch_subcommand(args) -> int:
         _log_stderr(f"Available presets: {', '.join(sorted(presets.keys()))}")
         return 1
 
-    # Run batch design with parallelism
+    try:
+        lbar_map = _load_barcodes(args.barcodes)
+    except (OSError, ValueError) as e:
+        _log_stderr(f"ERROR: {e}")
+        return 1
+
+    # Fetch every gene here, one at a time: parallel workers would each call NCBI
+    # and together exceed its 3 requests/second limit.
+    all_seqs, _, failed_genes = fetch_sequences_for_genes(
+        genes, species, transcript_source, local_fasta_path, on_progress=_log_stderr)
+    failed_genes = list(failed_genes)
     success_count = 0
-    failed_genes = []
 
     try:
         with ProcessPoolExecutor(max_workers=parallel) as executor:
@@ -436,8 +463,10 @@ def batch_subcommand(args) -> int:
                     json_config,
                     output_dir,
                     output_format,
+                    all_seqs[gene],
+                    lbar_map,
                 ): gene
-                for gene in genes
+                for gene in all_seqs
             }
 
             for future in as_completed(futures):
@@ -549,8 +578,12 @@ Examples:
     )
     design_parser.add_argument(
         "--preset",
-        default="sop_default",
-        help="Restraints preset name (default: sop_default)",
+        default=None,
+        help="Restraints preset name (default: <protocol>_sop_default)",
+    )
+    design_parser.add_argument(
+        "--barcodes",
+        help="CSV of name,barcode. Name = gene symbol (one barcode per gene)",
     )
     design_parser.add_argument(
         "--json-config",
@@ -607,8 +640,12 @@ Examples:
     )
     variant_parser.add_argument(
         "--preset",
-        default="sop_default",
-        help="Restraints preset name (default: sop_default)",
+        default=None,
+        help="Restraints preset name (default: <protocol>_sop_default)",
+    )
+    variant_parser.add_argument(
+        "--barcodes",
+        help="CSV of name,barcode. Name = probe name, e.g. KRAS_WT_c35 and its MUT name",
     )
     variant_parser.add_argument(
         "--json-config",
@@ -671,8 +708,12 @@ Examples:
     )
     batch_parser.add_argument(
         "--preset",
-        default="sop_default",
-        help="Restraints preset name (default: sop_default)",
+        default=None,
+        help="Restraints preset name (default: <protocol>_sop_default)",
+    )
+    batch_parser.add_argument(
+        "--barcodes",
+        help="CSV of name,barcode. Name = gene symbol (one barcode per gene)",
     )
     batch_parser.add_argument(
         "--json-config",

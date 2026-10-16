@@ -1,0 +1,246 @@
+"""Projects on disk: one folder per panel, plain files, no database.
+
+    <PADLOCK_PROJECTS or ~/PadlockProjects>/
+      <slug>/
+        project.json    settings, panels, inputs, barcodes, status, revision
+        probes.json     every probe with a stable id and a state (designed / locked / removed)
+        history.jsonl   append-only event log
+        exports/        r<revision>_<panel>_<kind>.<ext>
+
+A folder can be copied, emailed or put in git as-is.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import shutil
+from dataclasses import asdict
+from pathlib import Path
+
+from data.models import (
+    ProbeCandidate, ProbeTarget, ProbeScore, QCReport, ProvenanceMetadata, Protocol,
+)
+
+STATES = ("designed", "locked", "removed")
+
+
+def root() -> Path:
+    r = Path(os.environ.get("PADLOCK_PROJECTS", Path.home() / "PadlockProjects"))
+    r.mkdir(parents=True, exist_ok=True)
+    return r
+
+
+def _now() -> str:
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def _slug(name: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "panel"
+    slug, i = base, 2
+    while (root() / slug).exists():
+        slug, i = f"{base}-{i}", i + 1
+    return slug
+
+
+# ── Probes ───────────────────────────────────────────────────
+
+def probe_id(c: ProbeCandidate) -> str:
+    """Stable across re-runs: barcodes, edits and exports point at this, never at a row number."""
+    allele = "" if c.target.variant_pos is None else ("_MUT" if c.target.variant_alt else "_WT")
+    return f"{c.target.gene_symbol}_{c.target.transcript_id}_{c.junction_pos}_{c.protocol.value}{allele}"
+
+
+def panel_of(c: ProbeCandidate) -> str:
+    """Mutation probes are the ones locked on a variant position."""
+    return "mutation" if c.target.variant_pos is not None else "expression"
+
+
+def candidate_to_dict(c: ProbeCandidate) -> dict:
+    d = asdict(c)
+    d["protocol"] = c.protocol.value
+    d["target"]["mrna_sequence"] = c.target.target_seq  # keep the target window only
+    d["target"]["target_end"] -= d["target"]["target_start"]
+    d["target"]["target_start"] = 0
+    return d
+
+
+def candidate_from_dict(d: dict) -> ProbeCandidate:
+    d = dict(d)
+    d["target"] = ProbeTarget(**d["target"])
+    d["protocol"] = Protocol(d["protocol"])
+    d["score"] = ProbeScore.from_dict(d.get("score") or {})
+    d["qc_report"] = QCReport.from_dict(d.get("qc_report") or {})
+    if d.get("provenance"):
+        d["provenance"] = ProvenanceMetadata.from_dict(d["provenance"])
+    known = {f for f in ProbeCandidate.__dataclass_fields__}
+    return ProbeCandidate(**{k: v for k, v in d.items() if k in known})
+
+
+# ── Projects ─────────────────────────────────────────────────
+
+def new_project(name: str, panels: dict[str, str], species: str = "Homo sapiens",
+                source: str = "NCBI", fasta_path: str = "") -> str:
+    """Create a project folder; panels = {"expression"|"mutation": protocol value}. Returns its slug."""
+    if not panels:
+        raise ValueError("A project needs at least one panel")
+    slug = _slug(name)
+    (root() / slug / "exports").mkdir(parents=True)
+    meta = {
+        "name": name, "created": _now(), "updated": _now(),
+        "panels": panels, "species": species, "source": source, "fasta_path": fasta_path,
+        "genes": [], "variants": [], "generate_wt": True,
+        "barcodes": {}, "overrides": {},
+        "genes_not_found": [], "genes_failed": {},
+        "revision": 0, "ordered_revision": None,
+    }
+    _write_json(root() / slug / "project.json", meta)
+    _write_json(root() / slug / "probes.json", [])
+    log(slug, "created", f"panels: {panels}")
+    return slug
+
+
+def list_projects() -> list[dict]:
+    """Summaries for the Projects page; reads only project.json and probes.json counts."""
+    rows = []
+    for d in sorted(root().iterdir()):
+        if (d / "project.json").is_file():
+            meta = load_meta(d.name)
+            probes = load_probes(d.name)
+            rows.append({"slug": d.name, **meta, "status": status(meta, probes),
+                         "n_probes": sum(p["state"] != "removed" for p in probes)})
+    return sorted(rows, key=lambda r: r["updated"], reverse=True)
+
+
+def load_meta(slug: str) -> dict:
+    return json.loads((root() / slug / "project.json").read_text(encoding="utf-8"))
+
+
+def save_meta(slug: str, meta: dict) -> None:
+    meta["updated"] = _now()
+    _write_json(root() / slug / "project.json", meta)
+
+
+def load_probes(slug: str) -> list[dict]:
+    """[{"id", "state", "panel", "probe": ProbeCandidate}, …]"""
+    raw = json.loads((root() / slug / "probes.json").read_text(encoding="utf-8"))
+    return [{**p, "probe": candidate_from_dict(p["probe"])} for p in raw]
+
+
+def save_probes(slug: str, probes: list[dict]) -> None:
+    _write_json(root() / slug / "probes.json",
+                [{**p, "probe": candidate_to_dict(p["probe"])} for p in probes])
+    meta = load_meta(slug)
+    meta["revision"] += 1
+    save_meta(slug, meta)
+
+
+def merge_design(slug: str, new: list[ProbeCandidate], panels: set[str]) -> list[dict]:
+    """Replace the designed probes of the re-run panels; locked probes always survive."""
+    old = load_probes(slug)
+    keep = [p for p in old if p["panel"] not in panels or p["state"] == "locked"]
+    locked_ids = {p["id"] for p in keep}
+    merged = keep + [{"id": probe_id(c), "state": "designed", "panel": panel_of(c), "probe": c}
+                     for c in new if probe_id(c) not in locked_ids]
+    merged.sort(key=lambda p: (p["panel"], p["probe"].target.gene_symbol, p["probe"].junction_pos))
+    save_probes(slug, merged)
+    return merged
+
+
+def set_state(slug: str, ids: list[str], new_state: str) -> None:
+    if new_state not in STATES:
+        raise ValueError(new_state)
+    probes = load_probes(slug)
+    for p in probes:
+        if p["id"] in ids:
+            p["state"] = new_state
+    save_probes(slug, probes)
+    log(slug, new_state, ", ".join(ids))
+
+
+def status(meta: dict, probes: list[dict]) -> str:
+    """Lifecycle: Draft → Designed → Barcoded; Needs retry when genes failed to download."""
+    if meta.get("genes_failed"):
+        return "Needs retry"
+    live = [p for p in probes if p["state"] != "removed"]
+    if not live:
+        return "Draft"
+    if all("N" not in p["probe"].lbar_seq.upper() for p in live):
+        return "Barcoded"
+    return "Designed"
+
+
+def apply_barcodes(slug: str) -> int:
+    """Write the project's barcodes into its probes and re-assemble them. Returns probes updated.
+
+    Key: gene symbol for expression probes, probe name (lbar_id) for mutation probes.
+    """
+    from core.protocols import get_strategy
+    from data.models import RestraintsProfile
+    meta, probes = load_meta(slug), load_probes(slug)
+    n = 0
+    for p in probes:
+        c = p["probe"]
+        seq = meta["barcodes"].get(c.lbar_id or c.target.gene_symbol)
+        if seq and seq != c.lbar_seq:
+            strategy, r = get_strategy(c.protocol), RestraintsProfile(protocol=c.protocol)
+            c.lbar_seq = seq
+            c.full_sequence = strategy.assemble_probe(c, r)
+            c.idt_notation = strategy.assemble_idt(c, r)
+            n += 1
+    if n:
+        save_probes(slug, probes)
+        log(slug, "barcodes", f"{n} probes updated")
+    return n
+
+
+def rename(slug: str, name: str) -> None:
+    meta = load_meta(slug)
+    old, meta["name"] = meta["name"], name
+    save_meta(slug, meta)
+    log(slug, "renamed", f"{old} → {name}")
+
+
+def duplicate(slug: str) -> str:
+    meta = load_meta(slug)
+    new = _slug(meta["name"] + " copy")
+    shutil.copytree(root() / slug, root() / new)
+    meta["name"] += " (copy)"
+    meta["ordered_revision"] = None
+    save_meta(new, meta)
+    log(new, "duplicated", f"from {slug}")
+    return new
+
+
+def delete(slug: str) -> None:
+    shutil.rmtree(root() / slug)
+
+
+# ── History and exports ──────────────────────────────────────
+
+def log(slug: str, action: str, detail: str = "") -> None:
+    with open(root() / slug / "history.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"time": _now(), "action": action, "detail": detail}) + "\n")
+
+
+def history(slug: str) -> list[dict]:
+    path = root() / slug / "history.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def export_path(slug: str, panel: str, kind: str, ext: str) -> Path:
+    rev = load_meta(slug)["revision"]
+    return root() / slug / "exports" / f"r{rev}_{panel}_{kind}{ext}"
+
+
+def exports(slug: str) -> list[Path]:
+    return sorted((root() / slug / "exports").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def _write_json(path: Path, data) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
+    tmp.replace(path)  # atomic: a crash mid-write never leaves a half-written project

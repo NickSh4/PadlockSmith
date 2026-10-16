@@ -1,75 +1,48 @@
-"""Shared layout: sidebar + page wrapper.
-
-Each page calls `with page_shell('panel'):` at the top — this renders the
-sidebar with the right step highlighted and gives the page a consistent
-container.
-"""
+"""Shared layout: navigation sidebar + page column."""
 from __future__ import annotations
 from contextlib import contextmanager
+from html import escape
+
 from nicegui import ui
 
-
-STEPS: list[tuple[str, str]] = [
-    ("setup",    "Setup"),
-    ("panel",    "Panel"),
-    ("variants", "Variants"),
-    ("params",   "Parameters"),
-    ("design",   "Design"),
-    ("results",  "Results"),
-    ("export",   "Export"),
-]
+NAV = [("/", "Projects"), ("/new", "New design"), ("/library", "Library")]
 
 
 @contextmanager
 def page_shell(active: str):
-    """Render the sidebar + main content area; yields inside the content div."""
+    """Sidebar navigation; yields inside the main column."""
     with ui.row().classes("w-full no-wrap").style("gap: 0; min-height: 100vh"):
-        # ── Sidebar ──
-        with ui.column().classes("padlock-sidebar"):
-            ui.html('<div class="padlock-brand">Padlock</div>')
-            ui.html('<div class="padlock-tagline">Probe Designer</div>')
-            with ui.column().classes("padlock-nav"):
-                for i, (key, label) in enumerate(STEPS):
-                    cls = "active" if key == active else ""
-                    ui.html(
-                        f'<a href="/{key}" class="{cls}">'
-                        f'  {i + 1}.  {label}'
-                        f'</a>'
-                    )
-            ui.element("div").style("flex: 1")
-            ui.html(
-                '<div style="font-size:11px;color:var(--padlock-text-tertiary);'
-                'padding:8px 12px">v3 · Web</div>'
-            )
-
-        # ── Main ──
-        with ui.column().classes("padlock-page").style("flex: 1; min-width: 0"):
+        with ui.column().classes("pl-side"):
+            ui.html('<div class="pl-brand">Padlock<span>Smith</span></div>')
+            with ui.element("div").classes("pl-nav w-full"):
+                for href, text in NAV:
+                    cls = "active" if href == active else ""
+                    ui.html(f'<a href="{href}" class="{cls}">{text}</a>')
+        with ui.column().classes("pl-main"):
             yield
 
 
-def page_title(title: str, subtitle: str | None = None) -> None:
-    ui.html(f'<h1 class="padlock-title">{title}</h1>')
-    if subtitle:
-        ui.html(f'<p class="padlock-subtitle">{subtitle}</p>')
+def title(text: str, meta: str = "") -> None:
+    ui.html(f'<h1 class="pl-h1">{escape(text)}</h1>')
+    if meta:
+        ui.html(f'<div class="pl-meta">{meta}</div>')
 
 
-def section_label(text: str) -> None:
-    ui.html(f'<div class="padlock-section-label">{text}</div>')
+def label(text: str) -> None:
+    ui.html(f'<div class="pl-label">{escape(text)}</div>')
 
 
-def primary_button(text: str, on_click=None):
-    """Accent button — Quasar's `q-btn` with Padlock CSS class."""
-    btn = ui.button(text, on_click=on_click).props("flat no-caps")
-    btn.classes("padlock-btn-primary")
-    return btn
+def primary(text: str, on_click=None):
+    return ui.button(text, on_click=on_click).props("flat no-caps dense").classes("pl-primary q-px-md")
 
 
-def secondary_button(text: str, on_click=None):
-    btn = ui.button(text, on_click=on_click).props("flat no-caps")
-    btn.classes("padlock-btn")
-    return btn
+def secondary(text: str, on_click=None):
+    return ui.button(text, on_click=on_click).props("flat no-caps dense").classes("pl-secondary q-px-md")
 
 
-def badge(text: str, role: str = "muted") -> str:
-    """Return badge HTML (useful inside table renderers / ui.html)."""
-    return f'<span class="padlock-badge {role}">{text}</span>'
+STATUS_ROLE = {"Draft": "", "Designed": "accent", "Barcoded": "ok", "Needs retry": "warn",
+               "designed": "", "locked": "accent", "removed": "bad", "pass": "ok", "fail": "bad"}
+
+
+def badge(text: str) -> str:
+    return f'<span class="pl-badge {STATUS_ROLE.get(text, "")}">{escape(text)}</span>'

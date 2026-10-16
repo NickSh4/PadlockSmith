@@ -1,284 +1,91 @@
-"""Padlock palette — CSS custom properties + Python dict.
+"""Visual language: light by default, one teal accent, IBM Plex, hairline rows, no glass or glow.
 
-The UI consumes the palette as CSS variables on
-`:root[data-theme='dark']` / `[data-theme='light']`, which Quasar/Vue
-components read for theming.
+Colours are CSS custom properties; [data-theme='dark'] swaps them. Status colours are used on
+badges only.
 """
 from __future__ import annotations
 
-PADLOCK_DARK = {
-    "bg":             "#0F1419",
-    "bg_secondary":   "#13191F",
-    "surface":        "#161B22",
-    "elevated":       "#1F2632",
-    "input":          "#0B0F14",
-    "border":         "#2A3340",
-    "border_strong":  "#3A4555",
-    "border_focus":   "#4C8BF5",
-    "text":           "#E6EDF3",
-    "text_secondary": "#9BA8B8",
-    "text_tertiary":  "#5E6B7A",
-    "accent":         "#4C8BF5",
-    "accent_hover":   "#6BA0FF",
-    "accent_pressed": "#3A78E0",
-    "accent_muted":   "#1F3454",
-    "pass":           "#3DD68C",
-    "warn":           "#F5B847",
-    "fail":           "#FF6B6B",
-    "variant":        "#B58AFF",
-    "control":        "#34D4D4",
-    "sidebar":        "#0B0F14",
-    "sidebar_active": "#1F3454",
-    "row_alt":        "#13191F",
-    "row_hover":      "#1F2632",
-    "row_selected":   "#1F3454",
-    "badge_pass":     "#16352A",
-    "badge_warn":     "#3A2E18",
-    "badge_fail":     "#3A1F22",
-    "badge_variant":  "#2E2240",
-    "badge_control":  "#163838",
-    "badge_muted":    "#1F2632",
+FONTS = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
+         'family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">')
+
+CSS = """
+<style>
+:root {
+  --pl-bg: #F7F7F4; --pl-side: #FFFFFF; --pl-surface: #FFFFFF;
+  --pl-text: #1A1A18; --pl-text-2: #5C5C57; --pl-text-3: #8E8E87;
+  --pl-line: #E4E3DD; --pl-line-strong: #CFCEC6;
+  --pl-accent: #0F766E; --pl-accent-hover: #115E59; --pl-accent-wash: #E6F2F0;
+  --pl-ok-bg: #E7F3EA; --pl-ok: #23683A; --pl-warn-bg: #FBF0DA; --pl-warn: #8A5A0B;
+  --pl-bad-bg: #FBE7E5; --pl-bad: #9B2C24; --pl-mute-bg: #EFEEE9; --pl-mute: #5C5C57;
 }
-
-PADLOCK_LIGHT = {
-    "bg":             "#F7F9FC",
-    "bg_secondary":   "#EFF3F8",
-    "surface":        "#FFFFFF",
-    "elevated":       "#EFF3F8",
-    "input":          "#FFFFFF",
-    "border":         "#D8DEE6",
-    "border_strong":  "#B8C2CE",
-    "border_focus":   "#1E5BC6",
-    "text":           "#0F1419",
-    "text_secondary": "#445566",
-    "text_tertiary":  "#7A8694",
-    "accent":         "#1E5BC6",
-    "accent_hover":   "#0E47B0",
-    "accent_pressed": "#0A3E9C",
-    "accent_muted":   "#D6E2F8",
-    "pass":           "#1F9E5A",
-    "warn":           "#B47A14",
-    "fail":           "#C03B3B",
-    "variant":        "#7345C8",
-    "control":        "#067A7A",
-    "sidebar":        "#EFF3F8",
-    "sidebar_active": "#D6E2F8",
-    "row_alt":        "#F7F9FC",
-    "row_hover":      "#EFF3F8",
-    "row_selected":   "#D6E2F8",
-    "badge_pass":     "#DDF2E6",
-    "badge_warn":     "#F5E5C2",
-    "badge_fail":     "#F7DDDD",
-    "badge_variant":  "#E7DCF6",
-    "badge_control":  "#D6EEEE",
-    "badge_muted":    "#EFF3F8",
+:root[data-theme='dark'] {
+  --pl-bg: #17181A; --pl-side: #1D1F21; --pl-surface: #1D1F21;
+  --pl-text: #ECECE8; --pl-text-2: #A9A9A3; --pl-text-3: #7C7C76;
+  --pl-line: #2E3033; --pl-line-strong: #3C3F43;
+  --pl-accent: #2DB3A6; --pl-accent-hover: #4CC7BB; --pl-accent-wash: #173634;
+  --pl-ok-bg: #1C3324; --pl-ok: #7CCB93; --pl-warn-bg: #3A2E14; --pl-warn: #E7B25C;
+  --pl-bad-bg: #3A1D1A; --pl-bad: #F0928A; --pl-mute-bg: #2A2C2F; --pl-mute: #A9A9A3;
 }
+html, body { background: var(--pl-bg) !important; color: var(--pl-text);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px; }
+.nicegui-content { padding: 0 !important; }
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; }
 
+.pl-side { width: 208px; min-height: 100vh; background: var(--pl-side);
+  border-right: 1px solid var(--pl-line); padding: 16px 10px; gap: 2px; }
+.pl-brand { font-weight: 600; font-size: 14px; padding: 2px 10px 14px; letter-spacing: .01em; }
+.pl-brand span { color: var(--pl-accent); }
+.pl-nav a { display: block; padding: 6px 10px; border-radius: 4px; color: var(--pl-text-2);
+  text-decoration: none; }
+.pl-nav a:hover { background: var(--pl-mute-bg); color: var(--pl-text); }
+.pl-nav a.active { background: var(--pl-accent-wash); color: var(--pl-accent); font-weight: 500; }
+.pl-main { flex: 1; min-width: 0; padding: 20px 28px 40px; gap: 0; }
 
-def css_vars(p: dict) -> str:
-    """Render a dict of palette tokens as CSS custom properties."""
-    lines = [f"  --padlock-{k}: {v};" for k, v in p.items()]
-    return "\n".join(lines)
+.pl-h1 { font-size: 18px; font-weight: 600; margin: 0; }
+.pl-meta { color: var(--pl-text-2); font-size: 12px; }
+.pl-label { font-size: 11px; color: var(--pl-text-3); text-transform: uppercase;
+  letter-spacing: .06em; margin: 14px 0 4px; }
+.pl-box { background: var(--pl-surface); border: 1px solid var(--pl-line); border-radius: 4px;
+  padding: 12px 14px; }
+.pl-strip { display: flex; gap: 24px; padding: 10px 0; border-bottom: 1px solid var(--pl-line);
+  margin-bottom: 4px; }
+.pl-strip div b { display: block; font-size: 15px; font-weight: 500; color: var(--pl-text); }
+.pl-strip div { font-size: 11px; color: var(--pl-text-3); }
+.pl-banner { border: 1px solid var(--pl-warn); background: var(--pl-warn-bg); color: var(--pl-warn);
+  border-radius: 4px; padding: 8px 12px; margin: 8px 0; }
+.pl-log { font-family: 'IBM Plex Mono', monospace; font-size: 11px; white-space: pre-wrap;
+  background: var(--pl-surface); border: 1px solid var(--pl-line); border-radius: 4px;
+  padding: 8px 10px; max-height: 260px; overflow: auto; color: var(--pl-text-2); }
+
+.pl-badge { display: inline-block; padding: 1px 8px; border-radius: 3px; font-size: 11px;
+  font-weight: 500; background: var(--pl-mute-bg); color: var(--pl-mute); }
+.pl-badge.ok { background: var(--pl-ok-bg); color: var(--pl-ok); }
+.pl-badge.warn { background: var(--pl-warn-bg); color: var(--pl-warn); }
+.pl-badge.bad { background: var(--pl-bad-bg); color: var(--pl-bad); }
+.pl-badge.accent { background: var(--pl-accent-wash); color: var(--pl-accent); }
+
+.q-table__container { background: var(--pl-surface) !important; border: 1px solid var(--pl-line);
+  border-radius: 4px; box-shadow: none !important; color: var(--pl-text); }
+.q-table th { font-size: 11px !important; color: var(--pl-text-3) !important; font-weight: 500 !important;
+  text-transform: uppercase; letter-spacing: .04em; }
+.q-table td, .q-table th { border-color: var(--pl-line) !important; padding: 6px 10px !important;
+  font-size: 13px; }
+.q-table tbody tr:hover { background: var(--pl-bg); }
+
+.q-btn.pl-primary { background: var(--pl-accent) !important; color: #fff !important; border-radius: 4px; }
+.q-btn.pl-primary:hover { background: var(--pl-accent-hover) !important; }
+.q-btn.pl-secondary { border: 1px solid var(--pl-line-strong); color: var(--pl-text) !important;
+  border-radius: 4px; }
+.q-tab { text-transform: none !important; font-size: 13px; min-height: 36px; }
+.q-tabs { border-bottom: 1px solid var(--pl-line); }
+.q-tab--active { color: var(--pl-accent) !important; }
+.q-field--outlined .q-field__control { border-radius: 4px; background: var(--pl-surface); }
+.pl-choice { border: 1px solid var(--pl-line); border-radius: 4px; padding: 10px 12px;
+  background: var(--pl-surface); cursor: pointer; }
+.pl-choice[data-selected='true'] { border-color: var(--pl-accent); background: var(--pl-accent-wash); }
+</style>
+"""
 
 
 def build_global_css() -> str:
-    """Full <style> block: tokens + base typography + Padlock components.
-
-    Injected via `ui.add_head_html()` at app startup.
-    """
-    dark_vars = css_vars(PADLOCK_DARK)
-    light_vars = css_vars(PADLOCK_LIGHT)
-    return f"""
-<style>
-:root, :root[data-theme='dark'] {{
-{dark_vars}
-}}
-:root[data-theme='light'] {{
-{light_vars}
-}}
-
-html, body, #q-app {{
-  background-color: var(--padlock-bg) !important;
-  color: var(--padlock-text);
-  font-family: Inter, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
-  font-size: 13px;
-}}
-
-.padlock-page {{
-  background-color: var(--padlock-bg);
-  color: var(--padlock-text);
-  padding: 24px 28px;
-  max-width: 1080px;
-  margin: 0 auto;
-}}
-.padlock-title {{
-  font-size: 22px;
-  font-weight: 500;
-  color: var(--padlock-text);
-  margin: 0 0 4px;
-}}
-.padlock-subtitle {{
-  font-size: 13px;
-  color: var(--padlock-text-secondary);
-  margin: 0 0 20px;
-}}
-.padlock-section-label {{
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--padlock-text-tertiary);
-  text-transform: uppercase;
-  margin: 16px 0 8px;
-}}
-.padlock-card {{
-  background: var(--padlock-surface);
-  border: 1px solid var(--padlock-border);
-  border-radius: 12px;
-  padding: 16px 20px;
-}}
-.padlock-card.protocol {{
-  cursor: pointer;
-  transition: border-color 120ms;
-}}
-.padlock-card.protocol[data-selected='true'] {{
-  border-color: var(--padlock-accent);
-}}
-.padlock-card.protocol:hover {{
-  border-color: var(--padlock-border-strong);
-}}
-
-/* Sidebar */
-.padlock-sidebar {{
-  background-color: var(--padlock-sidebar);
-  border-right: 1px solid var(--padlock-border);
-  width: 220px;
-  min-height: 100vh;
-  padding: 24px 12px;
-  display: flex;
-  flex-direction: column;
-}}
-.padlock-brand {{
-  font-size: 18px;
-  font-weight: 500;
-  color: var(--padlock-text);
-  padding: 0 12px 4px;
-}}
-.padlock-tagline {{
-  font-size: 11px;
-  color: var(--padlock-text-tertiary);
-  padding: 0 12px 16px;
-}}
-.padlock-nav {{
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}}
-.padlock-nav a {{
-  display: block;
-  padding: 10px 12px;
-  border-radius: 8px;
-  color: var(--padlock-text-secondary);
-  text-decoration: none;
-  font-size: 13px;
-}}
-.padlock-nav a:hover {{
-  background: var(--padlock-row-hover);
-  color: var(--padlock-text);
-}}
-.padlock-nav a.active {{
-  background: var(--padlock-sidebar-active);
-  color: var(--padlock-text);
-}}
-
-/* Buttons */
-.padlock-btn-primary {{
-  background: var(--padlock-accent);
-  color: #FFFFFF;
-  border: 1px solid var(--padlock-accent);
-  border-radius: 8px;
-  padding: 8px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}}
-.padlock-btn-primary:hover {{
-  background: var(--padlock-accent-hover);
-  border-color: var(--padlock-accent-hover);
-}}
-.padlock-btn {{
-  background: var(--padlock-surface);
-  color: var(--padlock-text);
-  border: 1px solid var(--padlock-border);
-  border-radius: 8px;
-  padding: 8px 16px;
-  font-size: 13px;
-  cursor: pointer;
-}}
-.padlock-btn:hover {{
-  background: var(--padlock-row-hover);
-  border-color: var(--padlock-border-strong);
-}}
-
-/* Badges */
-.padlock-badge {{
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 500;
-}}
-.padlock-badge.pass    {{ background: var(--padlock-badge-pass);    color: var(--padlock-pass); }}
-.padlock-badge.warn    {{ background: var(--padlock-badge-warn);    color: var(--padlock-warn); }}
-.padlock-badge.fail    {{ background: var(--padlock-badge-fail);    color: var(--padlock-fail); }}
-.padlock-badge.variant {{ background: var(--padlock-badge-variant); color: var(--padlock-variant); }}
-.padlock-badge.control {{ background: var(--padlock-badge-control); color: var(--padlock-control); }}
-.padlock-badge.muted   {{ background: var(--padlock-badge-muted);   color: var(--padlock-text-secondary); }}
-
-/* Log panel (mono) */
-.padlock-log {{
-  font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-  font-size: 12px;
-  background: var(--padlock-bg-secondary);
-  color: var(--padlock-text-secondary);
-  border: 1px solid var(--padlock-border);
-  border-radius: 8px;
-  padding: 12px;
-  white-space: pre-wrap;
-  min-height: 200px;
-  max-height: 400px;
-  overflow-y: auto;
-}}
-
-/* Quasar input/button overrides — match palette */
-.q-field--outlined .q-field__control {{
-  background: var(--padlock-input) !important;
-  border-radius: 8px !important;
-}}
-.q-field--outlined .q-field__control:before {{
-  border-color: var(--padlock-border) !important;
-}}
-.q-field--focused .q-field__control:before {{
-  border-color: var(--padlock-border-focus) !important;
-}}
-.q-field__native, .q-field__input, .q-field__label {{
-  color: var(--padlock-text) !important;
-}}
-.q-table {{
-  background: var(--padlock-surface) !important;
-  color: var(--padlock-text) !important;
-  border-radius: 8px;
-  border: 1px solid var(--padlock-border);
-}}
-.q-table thead th {{
-  background: var(--padlock-bg-secondary) !important;
-  color: var(--padlock-text-secondary) !important;
-  font-size: 11px !important;
-  font-weight: 500 !important;
-}}
-.q-table tbody tr:hover {{
-  background: var(--padlock-row-hover) !important;
-}}
-.q-table tbody tr.selected {{
-  background: var(--padlock-row-selected) !important;
-}}
-</style>
-"""
+    return FONTS + CSS

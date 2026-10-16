@@ -4,6 +4,33 @@ All notable changes to Padlock Probe Designer are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- rN base now pairs with the mRNA base at the junction (was read at target_start + len(arm3))
+- K-mer prefilter actually runs (index filled via add_sequence was never marked built), checks the
+  arm binding sites, and no longer counts isoforms of the same gene as off-targets
+- BLAST counts hits on any isoform of the target gene as on-target; `genome` db removed from defaults
+- Probe selection keeps the best-scoring probes; spacing includes the junction base
+- IDT export refuses placeholder (N) barcodes and gives every probe a unique name; `--barcodes` CLI option
+- CLI default preset follows `--protocol` (was a missing `sop_default`); batch fetches sequences once
+- Variant CDS start uses the longest ORF instead of Kozak scoring
+- Mutation probes: rule misses are warnings (the junction cannot move), WT and MUT get their own barcodes
+- Log lines were printed twice on the CLI
+
+### Changed
+
+- Arm Tm via Biopython `Tm_NN` (DNA_NN3, Owczarzy 2008 salt correction incl. K+/Tris/Mg2+, formamide, DMSO)
+  at each preset's own buffer
+- SCRINSHOT preset follows Oligo Designer Toolsuite; T4RNL2 follows Moldia PLP_directRNA_design_V2;
+  KOD uses the Moldia rules in 1x KOD ligation buffer
+- GC is checked on the whole target; hairpin is checked per arm
+
+### Removed
+
+- Never-working accessibility score; unused RNA/DNA hybrid and Mg2+ Tm functions
+
 ## [1.0.0] - 2026-03-16
 
 ### Added

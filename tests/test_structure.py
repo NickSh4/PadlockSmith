@@ -8,7 +8,6 @@ from qc.structure import (
     estimate_hairpin_dg,
     check_hairpin,
     check_target_structure,
-    calc_accessibility,
 )
 
 
@@ -118,41 +117,3 @@ class TestCheckTargetStructure:
         passed2, _ = check_target_structure(seq, threshold=-5.0)
         assert passed1 is True, "Should pass with lenient threshold"
         # Strict may pass or fail depending on actual structure
-
-
-class TestCalcAccessibility:
-    """Test accessibility calculation."""
-
-    def test_calc_accessibility_returns_float(self):
-        """calc_accessibility should return float 0.0-1.0."""
-        mrna = "ATCGATCGATCGATCGATCG"
-        acc = calc_accessibility(mrna, 5, 15)
-        assert isinstance(acc, float), f"Should return float, got {type(acc)}"
-        assert 0.0 <= acc <= 1.0, f"Accessibility should be 0.0-1.0, got {acc}"
-
-    def test_calc_accessibility_fallback(self):
-        """Without ViennaRNA, should return neutral 0.5."""
-        mrna = "ATCGATCGATCGATCGATCGATCGATCGATCGATCGATCG"
-        acc = calc_accessibility(mrna, 10, 20, window=80)
-        # Without ViennaRNA, should return 0.5 (neutral)
-        # With ViennaRNA, may be different
-        assert isinstance(acc, float), "Should return float"
-        assert 0.0 <= acc <= 1.0, "Should be in valid range"
-
-    def test_calc_accessibility_within_bounds(self):
-        """calc_accessibility should handle various window sizes."""
-        mrna = "ATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATCGATCG"
-        acc1 = calc_accessibility(mrna, 5, 20, window=30)
-        acc2 = calc_accessibility(mrna, 5, 20, window=80)
-        # Both should be valid probabilities
-        assert 0.0 <= acc1 <= 1.0
-        assert 0.0 <= acc2 <= 1.0
-
-    def test_calc_accessibility_case_insensitive(self):
-        """calc_accessibility should work with any case."""
-        mrna_upper = "ATCGATCGATCGATCGATCG"
-        mrna_lower = "atcgatcgatcgatcgatcg"
-        acc_upper = calc_accessibility(mrna_upper, 5, 15)
-        acc_lower = calc_accessibility(mrna_lower, 5, 15)
-        # Should give same result (or very similar if using stochastic method)
-        assert acc_upper == acc_lower, "Should be case-insensitive"

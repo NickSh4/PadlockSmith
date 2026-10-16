@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Optional
 from data.models import QCReport
+from core.sequence import reverse_complement
 
 
 class KmerIndex:
@@ -32,6 +33,7 @@ class KmerIndex:
             kmer = seq[i:i + self.k]
             if all(c in "ATCG" for c in kmer):
                 self._index[kmer].add(transcript_id)
+        self._built = True  # the pipeline fills the index this way; without it the filter never ran
 
     def build_from_sequences(self, sequences: dict[str, str]):
         """Build index from {transcript_id: sequence} dict."""
@@ -85,8 +87,9 @@ def kmer_prefilter(
     if index is None or not index.is_built:
         return True, 0, 0
 
-    pass5, hits5 = index.check_arm(arm5, transcript_id, max_hits)
-    pass3, hits3 = index.check_arm(arm3, transcript_id, max_hits)
+    # Arms are antisense; the index holds mRNA sense k-mers, so query the binding site.
+    pass5, hits5 = index.check_arm(reverse_complement(arm5), transcript_id, max_hits)
+    pass3, hits3 = index.check_arm(reverse_complement(arm3), transcript_id, max_hits)
     overall = pass5 and pass3
     return overall, hits5, hits3
 
