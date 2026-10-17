@@ -1,4 +1,4 @@
-"""Library — the SOP presets each protocol designs with (read-only)."""
+"""Presets — the SOP presets each protocol designs with (read-only)."""
 from __future__ import annotations
 
 from nicegui import ui
@@ -9,8 +9,8 @@ from .layout import page_shell, title
 
 
 def render():
-    with page_shell("/library"):
-        title("Library", "SOP presets. A project's Parameters override them per panel.")
+    with page_shell("/presets"):
+        title("Presets", "SOP presets. A project's Parameters override them per panel.")
         rows = []
         for pid, p in sorted(load_all_presets().items()):
             buffer = ", ".join(x for x in [

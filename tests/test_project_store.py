@@ -72,3 +72,39 @@ def test_rename_duplicate_delete_and_history():
 def test_project_needs_a_panel():
     with pytest.raises(ValueError):
         store.new_project("Empty", {})
+
+
+def test_archive_shows_in_status():
+    slug = store.new_project("Old", {"expression": "T4RNL2"})
+    store.set_archived(slug, True)
+    assert store.list_projects()[0]["status"] == "Archived"
+    store.set_archived(slug, False)
+    assert store.list_projects()[0]["status"] == "Draft"
+
+
+def test_export_writes_per_panel_and_freezes_idt_revision(candidates):
+    slug = store.new_project("Cortex", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    assert "No barcode" in store.export_project(slug, "idt")[0]  # N barcodes are refused
+    assert store.load_meta(slug)["ordered_revision"] is None
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    store.save_probes(slug, probes)
+    lines = store.export_project(slug, "idt")
+    assert "probes" in lines[0]
+    meta = store.load_meta(slug)
+    assert meta["ordered_revision"] == meta["revision"]
+    assert [p.name for p in store.exports(slug)] == [f"r{meta['revision']}_expression_idt.csv"]
+
+
+def test_probe_qc_has_no_false_blockers(candidates):
+    """Probes of one gene share a barcode; WT/MUT share arms — neither is a blocker."""
+    from ui_web.page_qc import run_qc
+    slug = store.new_project("Cortex", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    store.save_probes(slug, probes)
+    assert not [f for f in run_qc(slug) if f[0] == "BLOCKER"]

@@ -161,6 +161,8 @@ def set_state(slug: str, ids: list[str], new_state: str) -> None:
 
 def status(meta: dict, probes: list[dict]) -> str:
     """Lifecycle: Draft → Designed → Barcoded; Needs retry when genes failed to download."""
+    if meta.get("archived"):
+        return "Archived"
     if meta.get("genes_failed"):
         return "Needs retry"
     live = [p for p in probes if p["state"] != "removed"]
@@ -213,6 +215,13 @@ def duplicate(slug: str) -> str:
     return new
 
 
+def set_archived(slug: str, archived: bool) -> None:
+    meta = load_meta(slug)
+    meta["archived"] = archived
+    save_meta(slug, meta)
+    log(slug, "archived" if archived else "unarchived")
+
+
 def delete(slug: str) -> None:
     shutil.rmtree(root() / slug)
 
@@ -234,6 +243,49 @@ def history(slug: str) -> list[dict]:
 def export_path(slug: str, panel: str, kind: str, ext: str) -> Path:
     rev = load_meta(slug)["revision"]
     return root() / slug / "exports" / f"r{rev}_{panel}_{kind}{ext}"
+
+
+EXPORT_FORMATS = {"csv": ("CSV", ".csv"), "tsv": ("TSV", ".tsv"),
+                  "idt": ("IDT order", ".csv"), "fasta": ("FASTA", ".fa")}
+
+
+def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
+    """Write one file per panel into exports/; return one status line per panel.
+
+    An IDT export freezes the revision, which drives the "changed since the order" banner.
+    """
+    from export.csv_export import export_csv, export_tsv
+    from export.idt_export import export_idt_order
+    live = [p for p in load_probes(slug) if p["state"] != "removed"]
+    lines, ordered = [], False
+    for panel in sorted({p["panel"] for p in live}):
+        group = [p["probe"] for p in live if p["panel"] == panel
+                 and (p["probe"].passes_qc or not passing_only)]
+        if not group:
+            continue
+        path = export_path(slug, panel, fmt, EXPORT_FORMATS[fmt][1])
+        try:
+            if fmt == "csv":
+                export_csv(group, path)
+            elif fmt == "tsv":
+                export_tsv(group, path)
+            elif fmt == "idt":
+                export_idt_order(group, path)
+                ordered = True
+            else:
+                with open(path, "w", encoding="utf-8") as f:
+                    for c in group:
+                        rn = f" {c.rn_bases}" if c.rn_bases else ""
+                        f.write(f">{c.target.gene_symbol}|{c.lbar_id}\n{c.full_sequence}{rn}\n")
+            lines.append(f"{panel.capitalize()} panel: {len(group)} probes → {path.name}")
+            log(slug, "exported", path.name)
+        except ValueError as e:
+            lines.append(f"{panel.capitalize()} panel: {e}")
+    if ordered:
+        meta = load_meta(slug)
+        meta["ordered_revision"] = meta["revision"]
+        save_meta(slug, meta)
+    return lines or ["No probes to export."]
 
 
 def exports(slug: str) -> list[Path]:

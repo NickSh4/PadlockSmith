@@ -1,75 +1,144 @@
-"""Projects — the home page: every panel on disk, with its status and actions."""
+"""Projects — the home page: every panel on disk, filterable, with its status and row menu."""
 from __future__ import annotations
 
 from nicegui import ui
 
 from data import project_store as store
 
-from .layout import page_shell, title, primary, secondary, badge
+from .layout import page_shell, title, primary, secondary, badge, ago
+from .worker import runner
 
-PANEL_SHORT = {"expression": "Expr", "mutation": "Mut"}
+STATUSES = ["Draft", "Designed", "Barcoded", "Needs retry", "Archived"]
 
 COLUMNS = [
-    {"name": "name", "label": "Panel", "field": "name", "sortable": True, "align": "left"},
-    {"name": "protocol", "label": "Protocol", "field": "protocol", "align": "left"},
+    {"name": "name", "label": "Panel", "field": "name", "sortable": True, "align": "left",
+     "style": "min-width: 220px; white-space: normal"},
+    {"name": "protocol", "label": "Protocol", "field": "protocol", "sortable": True, "align": "left"},
     {"name": "n_probes", "label": "Probes", "field": "n_probes", "sortable": True, "align": "right"},
     {"name": "status", "label": "Status", "field": "status", "sortable": True, "align": "left"},
-    {"name": "updated", "label": "Last updated", "field": "updated", "sortable": True, "align": "left"},
+    {"name": "updated", "label": "Updated", "field": "updated", "sortable": True, "align": "left"},
     {"name": "actions", "label": "", "field": "slug", "align": "right"},
 ]
 
-ACTIONS = [("open", "Open"), ("rename", "Rename"), ("duplicate", "Duplicate"),
-           ("export", "Export"), ("delete", "Delete")]
+
+def _item(action: str, text: str) -> str:
+    return (f'<q-item clickable v-close-popup @click="$parent.$emit(\'act\', '
+            f'{{a: \'{action}\', slug: props.row.slug}})"><q-item-section>{text}</q-item-section></q-item>')
 
 
-def _rows() -> list[dict]:
-    return [{
-        "slug": p["slug"], "name": p["name"],
-        "protocol": " · ".join(f"{PANEL_SHORT[k]} {v}" for k, v in p["panels"].items()),
-        "n_probes": p["n_probes"], "status": badge(p["status"]),
-        "updated": p["updated"].replace("T", " ")[:16],
-    } for p in store.list_projects()]
+MENU = (_item("open", "Open") + _item("rename", "Rename") + _item("duplicate", "Duplicate")
+        + _item("rerun", "Re-run design") + _item("barcodes", "Assign barcodes")
+        + '<q-item clickable><q-item-section>Export</q-item-section>'
+          '<q-item-section side><q-icon name="chevron_right" size="16px"/></q-item-section>'
+          '<q-menu anchor="top end" self="top start"><q-list dense style="min-width:120px">'
+        + _item("export:csv", "CSV") + _item("export:idt", "IDT order") + _item("export:fasta", "FASTA")
+        + '</q-list></q-menu></q-item>'
+        + '<q-separator/>' + _item("archive", "{{ props.row.archived ? \'Unarchive\' : \'Archive\' }}")
+        + _item("delete", '<span style="color:var(--pl-red)">Delete</span>'))
+
+
+def _summary(p: dict) -> str:
+    """'48 genes · Mus musculus', '9 variants · Homo sapiens', '31 genes · 2 failed retrieval'."""
+    parts = []
+    if p["genes"]:
+        parts.append(f'{len(p["genes"])} gene{"s" if len(p["genes"]) != 1 else ""}')
+    if p["variants"]:
+        parts.append(f'{len(p["variants"])} variant{"s" if len(p["variants"]) != 1 else ""}')
+    if not parts:
+        parts.append("No inputs yet")
+    parts.append(f'{len(p["genes_failed"])} failed retrieval' if p["genes_failed"] else p["species"])
+    return " · ".join(parts)
 
 
 def render():
     with page_shell("/"):
-        with ui.row().classes("w-full items-center"):
-            title("Projects", f"Stored in {store.root()}")
+        projects = store.list_projects()
+        with ui.row().classes("w-full items-center no-wrap"):
+            with ui.column().style("gap: 0"):
+                title("Projects")
+                counts = ui.label("").classes("pl-sub")
             ui.element("div").style("flex: 1")
-            primary("New design", on_click=lambda: ui.navigate.to("/new"))
+            primary("New panel", icon="add", on_click=lambda: ui.navigate.to("/new"))
 
-        rows = _rows()
-        if not rows:
-            ui.html('<div class="pl-box" style="margin-top:16px">No panels yet. '
-                    'Start one with <b>New design</b>.</div>')
-            return
+        with ui.row().classes("w-full items-center").style("gap: 6px; margin: 12px 0 6px"):
+            proto = ui.select(["All protocols", "KOD", "T4RNL2", "SCRINSHOT"], value="All protocols") \
+                .props("outlined dense options-dense").classes("pl-filter").style("width: 140px")
+            species = ui.select(["All species"] + sorted({p["species"] for p in projects}), value="All species") \
+                .props("outlined dense options-dense").classes("pl-filter").style("width: 150px")
+            status = ui.select(["Any status"] + STATUSES, value="Any status") \
+                .props("outlined dense options-dense").classes("pl-filter").style("width: 130px")
+            search = ui.input(placeholder="Search panels or genes").props("outlined dense clearable") \
+                .classes("pl-filter").style("flex: 1; min-width: 200px")
 
-        table = ui.table(columns=COLUMNS, rows=rows, row_key="slug") \
-            .props("flat dense").classes("w-full").style("margin-top: 16px")
-        table.add_slot("body-cell-status",
-                       '<q-td :props="props"><span v-html="props.value"></span></q-td>')
+        def rows() -> list[dict]:
+            q = (search.value or "").strip().lower()
+            out = []
+            for p in store.list_projects():
+                if proto.value != "All protocols" and proto.value not in p["panels"].values():
+                    continue
+                if species.value != "All species" and p["species"] != species.value:
+                    continue
+                if status.value == "Any status" and p.get("archived"):
+                    continue  # archived panels show only when asked for
+                if status.value not in ("Any status", p["status"]):
+                    continue
+                if q and q not in p["name"].lower() and not any(
+                        q in g.lower() for g in p["genes"] + p["variants"]):
+                    continue
+                out.append({"slug": p["slug"], "name": p["name"], "summary": _summary(p),
+                            "protocol": " + ".join(dict.fromkeys(p["panels"].values())),
+                            "n_probes": p["n_probes"], "status": badge(p["status"]),
+                            "updated": ago(p["updated"]), "archived": bool(p.get("archived"))})
+            return out
+
+        table = ui.table(columns=COLUMNS, rows=rows(), row_key="slug", pagination=0) \
+            .props("flat dense hide-bottom").classes("w-full")
         table.add_slot("body-cell-name", '''
-            <q-td :props="props"><a :href="'/project/' + props.row.slug"
-               style="color:var(--pl-text);font-weight:500;text-decoration:none">{{ props.value }}</a></q-td>''')
-        items = "".join(
-            f'<q-item clickable v-close-popup @click="$parent.$emit(\'act\', {{a: \'{a}\', slug: props.row.slug}})">'
-            f'<q-item-section>{label}</q-item-section></q-item>' for a, label in ACTIONS)
+            <q-td :props="props">
+              <a class="pl-panel-name" :href="'/project/' + props.row.slug">{{ props.row.name }}</a>
+              <div class="pl-meta">{{ props.row.summary }}</div>
+            </q-td>''')
+        table.add_slot("body-cell-n_probes", '<q-td :props="props" class="mono">{{ props.value }}</q-td>')
+        table.add_slot("body-cell-status", '<q-td :props="props"><span v-html="props.value"></span></q-td>')
+        table.add_slot("body-cell-updated", '<q-td :props="props" class="t-2">{{ props.value }}</q-td>')
         table.add_slot("body-cell-actions", f'''
-            <q-td :props="props"><q-btn flat dense round icon="more_horiz" size="sm" aria-label="Actions">
-              <q-menu><q-list dense style="min-width:140px">{items}</q-list></q-menu>
+            <q-td :props="props"><q-btn flat dense icon="more_horiz" size="sm" class="pl-icon" aria-label="Row actions">
+              <q-menu auto-close><q-list dense style="min-width:170px">{MENU}</q-list></q-menu>
             </q-btn></q-td>''')
+        empty = ui.html('<div class="pl-box" style="margin-top:12px">No panels match. '
+                        'Start one with <b>New panel</b>.</div>')
 
-        def refresh():
-            table.update_rows(_rows())
+        def refresh(_e=None):
+            live = [p for p in store.list_projects() if not p.get("archived")]
+            counts.set_text(f'{len(live)} panel{"s" if len(live) != 1 else ""} · '
+                            f'{sum(p["n_probes"] for p in live)} probes')
+            r = rows()
+            table.update_rows(r)
+            empty.set_visibility(not r)
+        refresh()
+        for control in (proto, species, status, search):
+            control.on_value_change(refresh)
 
         def on_action(e):
             a, slug = e.args["a"], e.args["slug"]
             if a == "open":
                 ui.navigate.to(f"/project/{slug}")
-            elif a == "export":
-                ui.navigate.to(f"/project/{slug}?tab=exports")
+            elif a == "barcodes":
+                ui.navigate.to(f"/project/{slug}?tab=barcodes")
+            elif a == "rerun":
+                if runner.start(slug):
+                    ui.navigate.to(f"/project/{slug}?tab=settings")
+                else:
+                    ui.notify("Another design is running", type="warning")
+            elif a.startswith("export:"):
+                ui.notify("\n".join(store.export_project(slug, a.split(":")[1])), multi_line=True,
+                          close_button=True)
+                refresh()
             elif a == "duplicate":
                 store.duplicate(slug)
+                refresh()
+            elif a == "archive":
+                store.set_archived(slug, not store.load_meta(slug).get("archived"))
                 refresh()
             elif a == "rename":
                 _rename_dialog(slug, refresh)
@@ -81,7 +150,7 @@ def render():
 
 def _rename_dialog(slug: str, done) -> None:
     with ui.dialog() as dlg, ui.card().style("min-width: 340px"):
-        ui.label("Rename panel")
+        ui.label("Rename panel").style("font-weight: 500")
         name = ui.input(value=store.load_meta(slug)["name"]).props("outlined dense autofocus").classes("w-full")
 
         def save():
@@ -99,10 +168,10 @@ def _rename_dialog(slug: str, done) -> None:
 
 def _delete_dialog(slug: str, done) -> None:
     meta = store.load_meta(slug)
-    with ui.dialog() as dlg, ui.card().style("min-width: 340px"):
-        ui.label(f"Delete “{meta['name']}”?")
-        ui.label("This removes the project folder, its probes, exports and history. It can't be undone.") \
-            .style("color: var(--pl-text-2)")
+    with ui.dialog() as dlg, ui.card().style("min-width: 360px"):
+        ui.label(f"Delete “{meta['name']}”?").style("font-weight: 500")
+        ui.label("This removes the project folder with its probes, exports and history. "
+                 "It can't be undone. Archive keeps it instead.").classes("pl-sub")
 
         def go():
             store.delete(slug)
@@ -111,5 +180,7 @@ def _delete_dialog(slug: str, done) -> None:
         with ui.row().classes("w-full justify-end"):
             secondary("Cancel", on_click=dlg.close)
             ui.button("Delete", on_click=go).props("flat no-caps dense").classes("q-px-md") \
-                .style("background: var(--pl-bad); color: #fff; border-radius: 4px")
+                .style("background: var(--pl-red); color: #fff; border-radius: 6px")
     dlg.open()
+
+

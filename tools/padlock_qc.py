@@ -83,9 +83,12 @@ def count_rn(idt: str) -> int:
     return len(re.findall(r"r[ACGUacgu]", idt))
 
 
-def check(probes, protocol, targets=None):
-    """Validate probes. Returns [(severity, name, message), ...]."""
-    spec = SPECS[protocol]
+def check(probes, protocol, targets=None, spec=None):
+    """Validate probes. Returns [(severity, name, message), ...].
+
+    spec overrides the built-in SPECS[protocol] limits (the app passes the panel's own preset).
+    """
+    spec = spec or SPECS[protocol]
     findings = []
 
     def add(sev, name, msg):
@@ -146,8 +149,8 @@ def check(probes, protocol, targets=None):
                 add("WARNING", name, f"{lbl} Tm {t:.1f}C outside {lo}-{hi}C")
         if not (math.isnan(t5) or math.isnan(t3)):
             d = abs(t5 - t3)
-            if d > 3.0:
-                add("WARNING", name, f"dTm {d:.1f}C between arms (>3C)")
+            if d > spec.get("dtm", 3.0):
+                add("WARNING", name, f"dTm {d:.1f}C between arms (>{spec.get('dtm', 3.0):g}C)")
 
         # composition
         for lbl, arm in (("arm5", a5), ("arm3", a3)):
@@ -174,19 +177,20 @@ def check(probes, protocol, targets=None):
 
         # SCRINSHOT junction dinucleotide
         if protocol == "SCRINSHOT" and a3 and a5:
-            dinuc = (a3[-1] + a5[0]).upper()
+            dinuc = (a5[-1] + a3[0]).upper()  # probe 3' end, then 5'-P end — as the designer checks
             if dinuc in NONPREFERRED:
                 add("WARNING", name,
                     f"junction dinucleotide {dinuc} is non-preferred for SplintR")
 
         if a5 or a3:
-            seen_seq[(a5, a3)].append(name)
+            # identical arms with a different rN (WT vs MUT allele probes) are not duplicates
+            seen_seq[(a5, a3, idt.replace(" ", "").upper())].append(name)
         bc = p.get("barcode")
         if bc:
             seen_bc[bc].append(name)
 
     # duplicates / collisions
-    for (_a5, _a3), names in seen_seq.items():
+    for _key, names in seen_seq.items():
         if len(names) > 1:
             add("BLOCKER", ", ".join(names),
                 f"duplicate probe sequence ({len(names)} copies)")
