@@ -7,6 +7,7 @@ from html import escape
 from nicegui import ui
 
 from core.restraints import build_active, load_all_presets
+from core.genotyping import species_label
 from core.variants import parse_hgvs_batch
 from data import project_store as store
 from data.models import SPECIES_REGISTRY
@@ -15,7 +16,8 @@ from export.idt_export import parse_barcodes
 from .layout import page_shell, label, primary, secondary, badge, ago
 from .worker import runner, preset_id
 
-PANEL_NAME = {"expression": "Expression panel", "mutation": "Mutation panel"}
+PANEL_NAME = {"expression": "Expression panel", "mutation": "Mutation panel",
+              "genotyping": "Genotyping panel"}
 TABS = ["probes", "genes", "barcodes", "files", "history", "settings"]
 PARAMS = [  # (field, label, kind)
     ("arm_length_min", "Arm min (nt)", int), ("arm_length_max", "Arm max (nt)", int),
@@ -47,7 +49,9 @@ def render(slug: str, tab: str = ""):
                         .props("flat dense round size=xs").style("color: var(--pl-text-3)")
                     ui.html(badge(store.status(meta, probes)))
                 build = getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "")
-                bits = [" + ".join(dict.fromkeys(meta["panels"].values())), meta["species"], build]
+                species = (f'{meta["species"]} vs {meta["species_b"]}' if meta.get("species_b")
+                           else meta["species"])
+                bits = [" + ".join(dict.fromkeys(meta["panels"].values())), species, build]
                 for panel, proto in meta["panels"].items():
                     pre = presets[preset_id(proto)]
                     bits.append(f'{pre.id} <span class="mono t-muted">#{pre.compute_hash()[:6]}</span> · '
@@ -71,7 +75,7 @@ def render(slug: str, tab: str = ""):
         blast_text = "Not run" if blast_states <= {None} else (
             "Off-targets" if False in blast_states else blast[True])
         barcoded = sum("N" not in p["probe"].lbar_seq.upper() for p in live)
-        n_genes = len(meta["genes"]) + len(meta["variants"])
+        n_genes = len(meta["genes"]) + len(meta["variants"]) + len(meta.get("genotyping_genes", []))
         ui.html('<div class="pl-cards">'
                 f'<div><span>Genes</span><b>{n_genes - n_retry}'
                 + (f' <small>+{n_retry} retry</small>' if n_retry else "") + '</b></div>'
@@ -157,15 +161,18 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
         if key != last:
             n = sum(1 for q in probes if (q["panel"], q["probe"].target.gene_symbol,
                                           q["probe"].target.transcript_id) == key)
-            rows.append({"id": f"group:{len(rows)}", "group":
-                         f"{c.target.gene_symbol} · {c.target.transcript_id} · {n} probe{'s' if n != 1 else ''}"
-                         + (" · mutation panel" if p["panel"] == "mutation" else "")})
+            what = (f"{n // 2} site{'s' if n // 2 != 1 else ''} · genotyping panel"
+                    if p["panel"] == "genotyping" else f"{n} probe{'s' if n != 1 else ''}"
+                    + (" · mutation panel" if p["panel"] == "mutation" else ""))
+            rows.append({"id": f"group:{len(rows)}",
+                         "group": f"{c.target.gene_symbol} · {c.target.transcript_id} · {what}"})
             last = key
         counter[c.target.gene_symbol] = counter.get(c.target.gene_symbol, 0) + 1
         lbar = "—" if "N" in c.lbar_seq.upper() else (c.lbar_seq[:8] + "…")
         state_icon = {"locked": "🔒 Locked", "removed": "Removed", "designed": "Designed"}[p["state"]]
         rows.append({"id": p["id"], "state_raw": p["state"],
                      "name": c.lbar_id if p["panel"] == "mutation"
+                     else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}" if p["panel"] == "genotyping"
                      else f"{c.target.gene_symbol}-{counter[c.target.gene_symbol]:02d}",
                      "pos": c.junction_pos, "arms": f"{c.arm3[:10]}… · {c.arm5[:10]}…",
                      "rn": c.rn_bases or "—", "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
@@ -214,7 +221,9 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
         g = p["probe"].target.gene_symbol
         counts[g] = counts.get(g, 0) + 1
         tids.setdefault(g, set()).add(p["probe"].target.transcript_id)
-    genes = list(dict.fromkeys(meta["genes"] + [v.split()[0] for v in meta["variants"]]))
+    genes = list(dict.fromkeys(meta["genes"] + [v.split()[0] for v in meta["variants"]]
+                               + meta.get("genotyping_genes", [])))
+    notes = meta.get("gene_notes", {})
     if not genes:
         ui.label("No genes yet. Add them under Settings.").classes("pl-sub")
         return
@@ -223,11 +232,12 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
         if g in meta["genes_failed"]:
             st, note = badge("Needs retry"), meta["genes_failed"][g]
         elif g in meta["genes_not_found"]:
-            st, note = '<span class="pl-badge red">Not found</span>', "No transcript in the source"
+            st, note = '<span class="pl-badge red">Not found</span>', notes.get(g, "No transcript in the source")
         elif counts.get(g):
-            st, note = '<span class="pl-badge green">Designed</span>', ""
+            st, note = '<span class="pl-badge green">Designed</span>', notes.get(g, "")
         else:
-            st, note = '<span class="pl-badge">No probes</span>', "Not run yet, or no site passed the rules"
+            st, note = ('<span class="pl-badge">No probes</span>',
+                        notes.get(g, "Not run yet, or no site passed the rules"))
         rows.append({"gene": g, "tx": ", ".join(sorted(tids.get(g, []))), "probes": counts.get(g, 0),
                      "status": st, "note": note})
     table = ui.table(columns=[{"name": n, "label": l, "field": n, "align": "left"} for n, l in
@@ -246,6 +256,7 @@ def _barcodes_tab(slug: str, meta: dict) -> None:
     expected = {
         "expression": meta["genes"],
         "mutation": [n for v in variants for n in [v.probe_name_mut] + ([v.probe_name_wt] if meta["generate_wt"] else [])],
+        "genotyping": [species_label(meta["species"]), species_label(meta.get("species_b", ""))],
     }
     boxes = {}
     with ui.row().classes("w-full items-start no-wrap").style("gap: 24px"):
@@ -339,6 +350,14 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                     fields["genes"] = ui.textarea(placeholder="ACTB\nGAPDH\nKRT5",
                                                   value="\n".join(meta["genes"])) \
                         .props("outlined dense").classes("w-full mono")
+                elif panel == "genotyping":
+                    ui.label(f'{meta["species"]} vs {meta["species_b"]} · orthologs matched by gene symbol') \
+                        .classes("pl-meta")
+                    fields["geno"] = ui.textarea(placeholder="Actb\nGapdh\nMbp",
+                                                 value="\n".join(meta.get("genotyping_genes", []))) \
+                        .props("outlined dense").classes("w-full mono")
+                    fields["sites"] = ui.number("Sites per gene", value=meta.get("sites_per_gene", 3),
+                                                min=1, max=20).props("outlined dense").style("width: 160px")
                 else:
                     fields["variants"] = ui.textarea(placeholder="KRAS c.35G>A\nTP53 c.742C>T",
                                                      value="\n".join(meta["variants"])) \
@@ -356,7 +375,7 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                 preset = presets[preset_id(proto)]
                 values = {**{f: getattr(preset, f) for f, _, _ in PARAMS}, **meta["overrides"].get(panel, {})}
                 with ui.expansion("Parameters", icon="tune").classes("w-full").props("dense"):
-                    if panel == "mutation":
+                    if panel in ("mutation", "genotyping"):
                         ui.label("The junction is fixed on each variant, so these rules only flag probes.") \
                             .classes("pl-meta")
                     with ui.grid(columns=3).style("gap: 6px"):
@@ -367,6 +386,10 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                 m = store.load_meta(slug)
                 if "genes" in fields:
                     m["genes"] = list(dict.fromkeys(g.strip() for g in fields["genes"].value.splitlines() if g.strip()))
+                if "geno" in fields:
+                    m["genotyping_genes"] = list(dict.fromkeys(
+                        g.strip() for g in fields["geno"].value.splitlines() if g.strip()))
+                    m["sites_per_gene"] = max(1, int(fields["sites"].value or 3))
                 if "variants" in fields:
                     v, errors = parse_hgvs_batch(fields["variants"].value or "")
                     if errors:
@@ -416,7 +439,7 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
             ui.notify(str(e), type="warning")
             return
         m = store.load_meta(slug)
-        if not m["genes"] and not m["variants"]:
+        if not m["genes"] and not m["variants"] and not m.get("genotyping_genes"):
             ui.notify("Add genes or mutations first", type="warning")
             return
         if not runner.start(slug):

@@ -44,9 +44,12 @@ def _summary(p: dict) -> str:
         parts.append(f'{len(p["genes"])} gene{"s" if len(p["genes"]) != 1 else ""}')
     if p["variants"]:
         parts.append(f'{len(p["variants"])} variant{"s" if len(p["variants"]) != 1 else ""}')
+    if p.get("genotyping_genes"):
+        parts.append(f'{len(p["genotyping_genes"])} genotyping gene{"s" if len(p["genotyping_genes"]) != 1 else ""}')
     if not parts:
         parts.append("No inputs yet")
-    parts.append(f'{len(p["genes_failed"])} failed retrieval' if p["genes_failed"] else p["species"])
+    species = f'{p["species"]} vs {p["species_b"]}' if p.get("species_b") else p["species"]
+    parts.append(f'{len(p["genes_failed"])} failed retrieval' if p["genes_failed"] else species)
     return " · ".join(parts)
 
 
@@ -83,7 +86,7 @@ def render():
                 if status.value not in ("Any status", p["status"]):
                     continue
                 if q and q not in p["name"].lower() and not any(
-                        q in g.lower() for g in p["genes"] + p["variants"]):
+                        q in g.lower() for g in p["genes"] + p["variants"] + p.get("genotyping_genes", [])):
                     continue
                 out.append({"slug": p["slug"], "name": p["name"], "summary": _summary(p),
                             "protocol": " + ".join(dict.fromkeys(p["panels"].values())),

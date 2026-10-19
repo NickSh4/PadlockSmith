@@ -81,16 +81,27 @@ def candidate_from_dict(d: dict) -> ProbeCandidate:
 # ── Projects ─────────────────────────────────────────────────
 
 def new_project(name: str, panels: dict[str, str], species: str = "Homo sapiens",
-                source: str = "NCBI", fasta_path: str = "") -> str:
-    """Create a project folder; panels = {"expression"|"mutation": protocol value}. Returns its slug."""
+                source: str = "NCBI", fasta_path: str = "",
+                species_b: str = "", fasta_path_b: str = "") -> str:
+    """Create a project folder; panels = {"expression"|"mutation"|"genotyping": protocol value}.
+
+    A genotyping panel compares `species` (A) with `species_b` (B). Returns the slug.
+    """
     if not panels:
         raise ValueError("A project needs at least one panel")
+    if "genotyping" in panels:
+        if not species_b or species_b == species:
+            raise ValueError("A genotyping panel needs two different species")
+        if panels["genotyping"] != "KOD":
+            raise ValueError("Genotyping needs KOD: only its rN discriminates at the ligation site")
     slug = _slug(name)
     (root() / slug / "exports").mkdir(parents=True)
     meta = {
         "name": name, "created": _now(), "updated": _now(),
         "panels": panels, "species": species, "source": source, "fasta_path": fasta_path,
         "genes": [], "variants": [], "generate_wt": True,
+        "species_b": species_b, "fasta_path_b": fasta_path_b,
+        "genotyping_genes": [], "sites_per_gene": 3, "gene_notes": {},
         "barcodes": {}, "overrides": {},
         "genes_not_found": [], "genes_failed": {},
         "revision": 0, "ordered_revision": None,
@@ -136,13 +147,18 @@ def save_probes(slug: str, probes: list[dict]) -> None:
     save_meta(slug, meta)
 
 
-def merge_design(slug: str, new: list[ProbeCandidate], panels: set[str]) -> list[dict]:
-    """Replace the designed probes of the re-run panels; locked probes always survive."""
+def merge_design(slug: str, new: list, panels: set[str]) -> list[dict]:
+    """Replace the designed probes of the re-run panels; locked probes always survive.
+
+    `new` holds candidates, or (panel, candidate) pairs where the panel can't be inferred
+    (genotyping probes are variant-locked like mutation probes).
+    """
     old = load_probes(slug)
     keep = [p for p in old if p["panel"] not in panels or p["state"] == "locked"]
     locked_ids = {p["id"] for p in keep}
-    merged = keep + [{"id": probe_id(c), "state": "designed", "panel": panel_of(c), "probe": c}
-                     for c in new if probe_id(c) not in locked_ids]
+    tagged = [item if isinstance(item, tuple) else (panel_of(item), item) for item in new]
+    merged = keep + [{"id": probe_id(c), "state": "designed", "panel": panel, "probe": c}
+                     for panel, c in tagged if probe_id(c) not in locked_ids]
     merged.sort(key=lambda p: (p["panel"], p["probe"].target.gene_symbol, p["probe"].junction_pos))
     save_probes(slug, merged)
     return merged

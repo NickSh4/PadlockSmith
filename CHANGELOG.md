@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Genotyping panels (KOD): pick two species; the designer finds sites where the orthologous
+  transcripts differ by exactly one base at the ligation junction with both arms identical and
+  no nearby indel, and designs a probe pair per site that differs only in the 3' rN, one barcode
+  per species. Every gene is kept: sites that break a KOD preset rule, or whose mismatch forms a
+  G·U wobble, are flagged and ranked last. cDNA-ISS (RT step) support will follow.
+
 ### Fixed
 
 - rN base now pairs with the mRNA base at the junction (was read at target_start + len(arm3))

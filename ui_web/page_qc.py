@@ -40,7 +40,9 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
             owner = c.lbar_id or c.target.gene_symbol
             bc = None if "N" in c.lbar_seq.upper() or owner in owners_seen else c.lbar_seq
             owners_seen.add(owner)
-            rows.append({"name": c.lbar_id if panel == "mutation" else p["id"],
+            rows.append({"name": c.lbar_id if panel == "mutation"
+                         else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}" if panel == "genotyping"
+                         else p["id"],
                          "gene": c.target.gene_symbol, "arm5": c.arm5, "arm3": c.arm3,
                          "idt": c.idt_notation, "total": c.total_length, "barcode": bc,
                          "transcript_id": p["id"]})

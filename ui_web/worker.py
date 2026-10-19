@@ -2,6 +2,7 @@
 from __future__ import annotations
 import threading
 
+from core.genotyping import run_genotyping
 from core.pipeline import run_pipeline, run_variant_pipeline
 from core.restraints import build_active, load_all_presets
 from core.variants import parse_hgvs_batch
@@ -21,10 +22,21 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
                   local_fasta_path=meta["fasta_path"], lbar_map=meta["barcodes"],
                   genome_build=getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "GRCh38"),
                   on_progress=log, cancel_event=cancel)
-    new, ran, not_found, failed = [], set(), set(), {}
+    new, ran, not_found, failed, notes = [], set(), set(), {}, {}
     for panel, proto_value in meta["panels"].items():
         proto = Protocol(proto_value)
         active = build_active(presets[preset_id(proto)], meta["overrides"].get(panel, {}))
+        if panel == "genotyping" and meta.get("genotyping_genes"):
+            cands, notes, nf, fl = run_genotyping(
+                meta["genotyping_genes"], active, meta["species"], meta["species_b"],
+                meta["source"], meta["fasta_path"], meta.get("fasta_path_b", ""),
+                lbar_map=meta["barcodes"], sites_per_gene=meta.get("sites_per_gene", 3),
+                on_progress=log, cancel_event=cancel)
+            ran.add(panel)
+            new += [("genotyping", c) for c in cands]
+            not_found |= set(nf)
+            failed.update(fl)
+            continue
         if panel == "expression" and meta["genes"]:
             result = run_pipeline(meta["genes"], active, proto, **common)
         elif panel == "mutation" and meta["variants"]:
@@ -43,6 +55,7 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
         return
     meta = store.load_meta(slug)
     meta["genes_not_found"], meta["genes_failed"] = sorted(not_found), failed
+    meta["gene_notes"] = notes
     store.save_meta(slug, meta)
     if ran:
         store.merge_design(slug, new, ran)
