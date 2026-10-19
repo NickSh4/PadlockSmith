@@ -4,9 +4,10 @@ from __future__ import annotations
 import datetime
 from html import escape
 
-from nicegui import ui
+from nicegui import run, ui
 
 from core.restraints import build_active, load_all_presets
+from core import expression
 from core.genotyping import species_label
 from core.variants import parse_hgvs_batch
 from data import project_store as store
@@ -227,8 +228,20 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
     if not genes:
         ui.label("No genes yet. Add them under Settings.").classes("pl-sub")
         return
+    expr = meta.get("expression") or {}
+    levels = expr.get("genes", {})
+    with ui.row().classes("items-center").style("gap: 8px; margin-bottom: 8px"):
+        secondary("Show expression", icon="bar_chart", on_click=lambda: _expression_dialog(slug, genes, expr))
+        ui.label(f'{expr["source"]} · tissue: {expr["tissue"]} · human values, matched by gene symbol'
+                 if expr else "Expression levels from the Human Protein Atlas (human data).").classes("pl-meta")
     rows = []
     for g in genes:
+        lv = levels.get(g, {})
+        flag = lv.get("flag", "")
+        level = ("—" if lv.get("ntpm") is None else f'{lv["ntpm"]:,.0f}') if lv else ""
+        level_html = level + (f' <span class="pl-badge {"amber" if flag == "very high" else ""}">{flag}</span>'
+                              if flag else "")
+        cells = ", ".join(f"{c} {v:,.0f}" for c, v in lv.get("top_cells", []))
         if g in meta["genes_failed"]:
             st, note = badge("Needs retry"), meta["genes_failed"][g]
         elif g in meta["genes_not_found"]:
@@ -239,14 +252,56 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
             st, note = ('<span class="pl-badge">No probes</span>',
                         notes.get(g, "Not run yet, or no site passed the rules"))
         rows.append({"gene": g, "tx": ", ".join(sorted(tids.get(g, []))), "probes": counts.get(g, 0),
-                     "status": st, "note": note})
-    table = ui.table(columns=[{"name": n, "label": l, "field": n, "align": "left"} for n, l in
-                              [("gene", "Gene"), ("tx", "Transcript"), ("probes", "Probes"),
-                               ("status", "Status"), ("note", "Note")]],
+                     "status": st, "note": note, "level": level_html, "cells": cells})
+    cols = [("gene", "Gene"), ("tx", "Transcript"), ("probes", "Probes"), ("status", "Status")]
+    if expr:
+        cols += [("level", f'nTPM in {expr["tissue"]}'), ("cells", "Top cell types (nCPM)")]
+    table = ui.table(columns=[{"name": n, "label": l, "field": n, "align": "left"} for n, l in cols + [("note", "Note")]],
                      rows=rows, row_key="gene", pagination=0).props("flat dense hide-bottom").classes("w-full")
     table.add_slot("body-cell-status", '<q-td :props="props"><span v-html="props.value"></span></q-td>')
+    table.add_slot("body-cell-level", '<q-td :props="props" class="mono"><span v-html="props.value"></span></q-td>')
+    table.add_slot("body-cell-cells", '<q-td :props="props" class="t-2">{{ props.value }}</q-td>')
     if meta["genes_failed"]:
         primary("Retry failed genes", icon="refresh", on_click=lambda: _rerun(slug)).style("margin-top: 10px")
+
+
+def _expression_dialog(slug: str, genes: list[str], expr: dict) -> None:
+    """Pick a tissue; store an HPA expression snapshot (with its source) on the project."""
+    with ui.dialog() as dlg, ui.card().style("min-width: 380px"):
+        ui.label("Expression levels").style("font-weight: 500")
+        hint = ui.label("Loading Human Protein Atlas tables (first time: download ~20 MB)…").classes("pl-meta")
+        tissue = ui.select([], label="Tissue", with_input=True).props("outlined dense").classes("w-full")
+        tissue.set_visibility(False)
+        with ui.row().classes("w-full justify-end"):
+            secondary("Cancel", on_click=dlg.close)
+            go = primary("Show")
+            go.set_enabled(False)
+
+    async def load():
+        try:
+            options = await run.io_bound(expression.tissues)
+        except Exception as e:  # noqa: BLE001 — e.g. offline on first use
+            hint.set_text(f"Couldn't load HPA tables: {e}")
+            return
+        tissue.set_options(options, value=expr.get("tissue") or next(
+            (t for t in ("cerebral cortex", "brain") if t in options), options[0]))
+        tissue.set_visibility(True)
+        hint.set_text("nTPM per tissue (bulk RNA) and the top cell types (nCPM, single-cell). "
+                      f"Flags: low < {expression.LOW_NTPM:g}, very high ≥ {expression.HIGH_NTPM:g} nTPM "
+                      "(crowding risk; consider fewer probes).")
+        go.set_enabled(True)
+
+    async def show():
+        levels = await run.io_bound(expression.gene_levels, genes, tissue.value)
+        m = store.load_meta(slug)
+        m["expression"] = {"tissue": tissue.value, "source": expression.source(), "genes": levels}
+        store.save_meta(slug, m)
+        store.log(slug, "expression", f"HPA levels in {tissue.value} for {len(genes)} genes")
+        _reload(slug, "genes")
+
+    go.on_click(show)
+    dlg.open()
+    ui.timer(0.1, load, once=True)
 
 
 # ── Barcodes ─────────────────────────────────────────────────
@@ -338,6 +393,67 @@ def _history_tab(slug: str) -> None:
              row_key="key", pagination=0).props("flat dense hide-bottom").classes("w-full")
 
 
+def _markers_dialog(slug: str, box) -> None:
+    """Pick cell types; tick HPA 'cell type enriched' genes to append to the gene list."""
+    with ui.dialog() as dlg, ui.card().style("min-width: 520px; max-width: 640px"):
+        ui.label("Add markers from cell types").style("font-weight: 500")
+        hint = ui.label("Loading Human Protein Atlas cell types…").classes("pl-meta")
+        pick = ui.select([], label="Cell type", multiple=True, with_input=True).props("outlined dense use-chips") \
+            .classes("w-full")
+        pick.set_visibility(False)
+        listing = ui.column().classes("w-full").style("gap: 0; max-height: 360px; overflow: auto")
+        with ui.row().classes("w-full justify-end"):
+            secondary("Cancel", on_click=dlg.close)
+            add = primary("Add selected")
+    ticks: dict[str, tuple] = {}
+
+    async def load():
+        try:
+            options = await run.io_bound(expression.cell_types)
+        except Exception as e:  # noqa: BLE001 — e.g. offline on first use
+            hint.set_text(f"Couldn't load HPA tables: {e}")
+            return
+        pick.set_options(options)
+        pick.set_visibility(True)
+        hint.set_text("Genes at least 4× higher in the cell type than in any other (HPA 'cell type enriched'), "
+                      "highest first. Human data, matched by gene symbol.")
+
+    async def show(_e=None):
+        listing.clear()
+        ticks.clear()
+        have = {g.strip().upper() for g in (box.value or "").splitlines()}
+        for ct in pick.value or []:
+            found = await run.io_bound(expression.markers, ct, 15)
+            with listing:
+                ui.html(f'<div class="pl-label">{escape(ct)} · {len(found)} enriched</div>')
+                for h in found:
+                    already = h["gene"] in have
+                    fold = f' · {h["fold"]:g}×' if h["fold"] else ""
+                    cb = ui.checkbox(f'{h["gene"]}  {h["ncpm"]:,.0f} nCPM{fold}' + (" · in list" if already else ""),
+                                     value=False).props("dense")
+                    cb.set_enabled(not already)
+                    ticks[h["gene"]] = (cb, ct)
+
+    def add_selected():
+        rodent = store.load_meta(slug)["species"] in ("Mus musculus", "Rattus norvegicus")
+        # HPA symbols are human (MOG); mouse and rat genes are written Mog
+        chosen = [(g.capitalize() if rodent else g, ct) for g, (cb, ct) in ticks.items() if cb.value]
+        if not chosen:
+            ui.notify("Tick at least one gene", type="warning")
+            return
+        box.value = "\n".join([x for x in (box.value or "").splitlines() if x.strip()] + [g for g, _ in chosen])
+        m = store.load_meta(slug)
+        m.setdefault("marker_sources", {}).update({g: f"HPA cell type enriched: {ct}" for g, ct in chosen})
+        store.save_meta(slug, m)
+        ui.notify(f"Added {len(chosen)} gene(s). Save or run to keep them.")
+        dlg.close()
+
+    pick.on_value_change(show)
+    add.on_click(add_selected)
+    dlg.open()
+    ui.timer(0.1, load, once=True)
+
+
 # ── Settings: inputs, parameters, run ────────────────────────
 
 def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
@@ -350,6 +466,8 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                     fields["genes"] = ui.textarea(placeholder="ACTB\nGAPDH\nKRT5",
                                                   value="\n".join(meta["genes"])) \
                         .props("outlined dense").classes("w-full mono")
+                    secondary("Add markers from cell types", icon="add",
+                              on_click=lambda box=fields["genes"]: _markers_dialog(slug, box)).style("margin-top: 4px")
                 elif panel == "genotyping":
                     ui.label(f'{meta["species"]} vs {meta["species_b"]} · orthologs matched by gene symbol') \
                         .classes("pl-meta")

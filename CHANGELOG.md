@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Expression levels on the Genes tab from the Human Protein Atlas (CC BY 4.0): nTPM in a chosen
+  tissue, the top cell types (nCPM), and low / very-high flags (crowding risk). Stored on the
+  project with its source; tables are downloaded once to .cache/hpa.
+- "Add markers from cell types": pick HPA cell types and tick their enriched genes (>= 4x any
+  other cell type) to append to an expression panel, with the source recorded per gene.
 - Genotyping panels (KOD): pick two species; the designer finds sites where the orthologous
   transcripts differ by exactly one base at the ligation junction with both arms identical and
   no nearby indel, and designs a probe pair per site that differs only in the 3' rN, one barcode
