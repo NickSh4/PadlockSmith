@@ -209,3 +209,30 @@ def check_arm_specificity(
         messages.append("BLAST specificity OK (no significant off-targets)")
 
     return passes, messages, total_off_targets
+
+
+def build_db(fasta: str, out_dir=None) -> str:
+    """makeblastdb a local transcriptome FASTA; returns the DB path to pass as -db.
+
+    Off-target calls compare subject IDs with the design's transcript IDs, so build the
+    DB from the same source (NCBI RefSeq vs Ensembl) the probes are designed from.
+    """
+    from pathlib import Path
+    from core.cache import CACHE_DIR
+    src = Path(fasta)
+    if not src.is_file():
+        raise ExternalToolError(f"FASTA not found: {fasta}", tool="makeblastdb")
+    if shutil.which("makeblastdb") is None:
+        raise BlastUnavailable("makeblastdb not found on PATH: install NCBI BLAST+")
+    out = Path(out_dir or CACHE_DIR / "blastdb") / src.stem
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        result = subprocess.run(["makeblastdb", "-in", str(src), "-dbtype", "nucl", "-parse_seqids",
+                                 "-out", str(out)], capture_output=True, text=True, timeout=3600)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ExternalToolError(f"could not run makeblastdb: {e}", tool="makeblastdb") from e
+    if result.returncode != 0:
+        lines = (result.stderr or result.stdout or "").strip().splitlines()
+        raise ExternalToolError(f"makeblastdb failed: {lines[-1] if lines else result.returncode}",
+                                tool="makeblastdb")
+    return str(out)

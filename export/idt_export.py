@@ -19,6 +19,23 @@ def parse_barcodes(lines) -> dict[str, str]:
     return barcodes
 
 
+def check_barcodes(candidates: list[ProbeCandidate]) -> None:
+    """Refuse the placeholder N barcode: IDT would synthesise random bases there."""
+    missing = sorted({c.lbar_id or c.target.gene_symbol for c in candidates
+                      if "N" in c.lbar_seq.upper()})
+    if missing:
+        raise ValueError(f"No barcode (lbar) assigned for: {', '.join(missing)}. "
+                         "Provide barcodes before exporting an IDT order.")
+
+
+def order_name(c: ProbeCandidate, i: int) -> str:
+    """IDT needs unique names; all probes of a gene share lbar_id, so number them."""
+    label = c.lbar_id if c.lbar_id and c.lbar_id != c.target.gene_symbol else ""
+    name = "_".join(p for p in (c.target.gene_symbol, c.protocol.value, label, str(i + 1)) if p)
+    name = re.sub(r"[^A-Za-z0-9_.-]", "-", name)  # order sheets reject '>' from c.35G>A names
+    return f"CTRL_{name}" if c.is_control else name
+
+
 def export_idt_order(candidates: list[ProbeCandidate], path: str | Path):
     """Export IDT ordering sheet.
 
@@ -29,22 +46,13 @@ def export_idt_order(candidates: list[ProbeCandidate], path: str | Path):
     Raises ValueError if any probe still has the placeholder N barcode:
     IDT would synthesise random bases there and the probe could not be decoded.
     """
-    missing = sorted({c.lbar_id or c.target.gene_symbol for c in candidates
-                      if "N" in c.lbar_seq.upper()})
-    if missing:
-        raise ValueError(f"No barcode (lbar) assigned for: {', '.join(missing)}. "
-                         "Provide barcodes before exporting an IDT order.")
+    check_barcodes(candidates)
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["Name", "Sequence", "Scale", "Purification",
                      "Product Type", "Is Control", "Restraints Hash"])
         for i, c in enumerate(candidates):
-            # IDT needs unique names; all probes of a gene share lbar_id, so number them.
-            label = c.lbar_id if c.lbar_id and c.lbar_id != c.target.gene_symbol else ""
-            name = "_".join(p for p in (c.target.gene_symbol, c.protocol.value, label, str(i + 1)) if p)
-            name = re.sub(r"[^A-Za-z0-9_.-]", "-", name)  # order sheets reject '>' from c.35G>A names
-            if c.is_control:
-                name = f"CTRL_{name}"
+            name = order_name(c, i)
             seq = c.idt_notation
             scale = "100 nmol"
             purif = "Standard Desalting"

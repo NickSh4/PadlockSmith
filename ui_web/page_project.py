@@ -8,6 +8,7 @@ from nicegui import run, ui
 
 from core.restraints import build_active, load_all_presets
 from core import expression
+from qc import blast
 from core.genotyping import species_label
 from core.variants import parse_hgvs_batch
 from data import project_store as store
@@ -104,11 +105,21 @@ def render(slug: str, tab: str = ""):
                 _settings_tab(slug, meta, presets)
 
         if meta["ordered_revision"] is not None and meta["revision"] > meta["ordered_revision"]:
-            ordered = next((h["time"] for h in reversed(store.history(slug))
-                            if h["action"] == "exported" and "_idt" in h["detail"]), "")
+            ordered = next((h["time"] for h in reversed(store.history(slug)) if h["action"] == "exported"
+                            and ("_idt" in h["detail"] or "_plate" in h["detail"])), "")
+            diff = store.order_diff(slug)
+            counts = ", ".join(f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k))
             ui.html(f'<div class="pl-banner">⚠ Changed since the IDT order'
                     f'{" of " + ordered[:10] if ordered else ""} (revision {meta["ordered_revision"]} → '
-                    f'{meta["revision"]}). Re-export before re-ordering.</div>')
+                    f'{meta["revision"]}){": " + counts if counts else ""}. Re-export before re-ordering.</div>')
+            if counts:
+                with ui.expansion("Probes changed since the order").classes("w-full pl-sub"):
+                    for i, fields in diff["changed"].items():
+                        ui.label(f"changed  {i}  ({', '.join(fields)})").classes("mono")
+                    for i in diff["added"]:
+                        ui.label(f"added    {i}").classes("mono")
+                    for i in diff["removed"]:
+                        ui.label(f"removed  {i}").classes("mono")
 
 
 def _reload(slug: str, tab: str) -> None:
@@ -154,7 +165,7 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
     cols = [{"name": n, "label": l, "field": n, "align": a} for n, l, a in [
         ("name", "Probe", "left"), ("pos", "Pos", "right"), ("arms", "Arm 3′ · arm 5′", "left"),
         ("rn", "rN", "left"), ("tm", "Tm", "right"), ("dtm", "ΔTm", "right"), ("qc", "QC", "left"),
-        ("lbar", "LbarID", "left"), ("state", "State", "left")]]
+        ("blast", "BLAST", "left"), ("lbar", "LbarID", "left"), ("state", "State", "left")]]
     rows, counter, last = [], {}, None
     for p in probes:
         c = p["probe"]
@@ -178,6 +189,8 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
                      "pos": c.junction_pos, "arms": f"{c.arm3[:10]}… · {c.arm5[:10]}…",
                      "rn": c.rn_bases or "—", "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
                      "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}", "qc": _qc(c), "lbar": lbar,
+                     "blast": {None: "—", True: "pass"}.get(c.qc_report.blast_pass,
+                              f"{c.qc_report.blast_hits_arm3 + c.qc_report.blast_hits_arm5} off-target"),
                      "state": state_icon, "issues": "; ".join(c.qc_errors + c.qc_warnings)})
 
     with ui.row().classes("items-center").style("gap: 6px; margin-bottom: 6px"):
@@ -198,6 +211,7 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
           <q-td key="tm" :props="props" class="mono">{{ props.row.tm }}</q-td>
           <q-td key="dtm" :props="props" class="mono">{{ props.row.dtm }}</q-td>
           <q-td key="qc" :props="props" :title="props.row.issues"><span v-html="props.row.qc"></span></q-td>
+          <q-td key="blast" :props="props" class="mono t-2">{{ props.row.blast }}</q-td>
           <q-td key="lbar" :props="props" class="mono">{{ props.row.lbar }}</q-td>
           <q-td key="state" :props="props" class="t-2">{{ props.row.state }}</q-td>
         </q-tr>''')
@@ -359,6 +373,7 @@ def _files_tab(slug: str) -> None:
         fmt = ui.radio({k: v[0] for k, v in store.EXPORT_FORMATS.items()}, value="idt").props("dense inline")
         passing = ui.checkbox("QC passing only", value=True).props("dense")
         export_btn = primary("Export", icon="download")
+    _order_settings(slug).bind_visibility_from(fmt, "value", value="plate")
     status = ui.label("").classes("pl-sub").style("white-space: pre-line; margin-top: 6px")
 
     def run_export():
@@ -381,6 +396,27 @@ def _files_tab(slug: str) -> None:
                 ui.button("Download", on_click=lambda _e, p=p: ui.download(p)) \
                     .props("flat dense no-caps size=sm").style("color: var(--pl-link)")
     files()
+
+
+def _order_settings(slug: str):
+    """Plate size, pooling and your own IDT prices, saved on the project as you type."""
+    cfg = store.order_settings(store.load_meta(slug))
+
+    def save(key, value):
+        m = store.load_meta(slug)
+        m["order_settings"] = {**store.order_settings(m), key: value}
+        store.save_meta(slug, m)
+
+    with ui.row().classes("items-end").style("gap: 10px; margin-top: 8px") as box:
+        ui.select({96: "96-well", 384: "384-well"}, value=cfg["plate_size"], label="Plate",
+                  on_change=lambda e: save("plate_size", e.value)).props("outlined dense").style("width: 110px")
+        for key, title in [("stock_um", "Stock µM"), ("per_probe_um", "Per probe in pool µM"),
+                           ("pool_ul", "Pool µL"), ("per_dna_base", "Price / DNA base"),
+                           ("per_rna_base", "Price / RNA base"), ("per_phos", "5′-Phos fee")]:
+            ui.number(title, value=cfg[key], min=0, format="%g",
+                      on_change=lambda e, k=key: save(k, float(e.value or 0)))                 .props("outlined dense").style("width: 130px")
+        ui.input("Currency", value=cfg["currency"], on_change=lambda e: save("currency", e.value))             .props("outlined dense").style("width: 80px")
+    return box
 
 
 # ── History ──────────────────────────────────────────────────
@@ -456,6 +492,37 @@ def _markers_dialog(slug: str, box) -> None:
 
 # ── Settings: inputs, parameters, run ────────────────────────
 
+def _blast_section(meta: dict) -> dict:
+    """Local off-target check of both arms against a transcriptome DB built with makeblastdb."""
+    cfg = meta.get("blast") or {}
+    found = blast.blast_available()
+    ui.label("BLAST+ found on PATH." if found else "BLAST+ not found: install NCBI BLAST+ (win64 installer) "
+             "and restart the app.").classes("pl-meta")
+    db = ui.input("BLAST database", value=cfg.get("db", ""),
+                  placeholder="e.g. .cache/blastdb/GRCh38_rna").props("outlined dense").classes("w-full mono")
+    with ui.row().classes("w-full items-end no-wrap").style("gap: 6px"):
+        fasta = ui.input("…or build one from a transcript FASTA", placeholder="C:/data/GRCh38_rna.fna")             .props("outlined dense").classes("mono").style("flex: 1")
+        build_btn = secondary("Build", icon="build")
+    enabled = ui.checkbox("Run BLAST on design (expression and mutation panels)",
+                          value=bool(cfg.get("enabled"))).props("dense")
+    ui.label("Use the same source as the design (NCBI RefSeq or Ensembl): hits count as on-target only "
+             "when their IDs match the gene's transcripts. Off-targets are flagged, not removed.")         .classes("pl-meta")
+    for el in (db, fasta, enabled, build_btn):
+        el.set_enabled(found)
+
+    async def build():
+        build_btn.set_enabled(False)
+        ui.notify("Building the BLAST database…")
+        try:
+            db.value = await run.io_bound(blast.build_db, fasta.value.strip())
+            ui.notify("Database built. Save to keep it.", type="positive")
+        except Exception as e:  # noqa: BLE001 — makeblastdb errors are shown, not swallowed
+            ui.notify(str(e), type="negative")
+        build_btn.set_enabled(True)
+    build_btn.on_click(build)
+    return {"db": db, "enabled": enabled}
+
+
 def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
     fields: dict = {}
     with ui.row().classes("w-full no-wrap items-start").style("gap: 24px"):
@@ -500,8 +567,12 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                         fields[panel] = {f: ui.number(text, value=values[f]).props("outlined dense")
                                          for f, text, _ in PARAMS}
 
+            label("Specificity · BLAST+")
+            fields["blast"] = _blast_section(meta)
+
             def save() -> bool:
                 m = store.load_meta(slug)
+                m["blast"] = {"enabled": fields["blast"]["enabled"].value, "db": fields["blast"]["db"].value.strip()}
                 if "genes" in fields:
                     m["genes"] = list(dict.fromkeys(g.strip() for g in fields["genes"].value.splitlines() if g.strip()))
                 if "geno" in fields:

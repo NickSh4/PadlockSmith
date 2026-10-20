@@ -108,3 +108,42 @@ def test_probe_qc_has_no_false_blockers(candidates):
         p["probe"].lbar_seq = "ACGT" * 5
     store.save_probes(slug, probes)
     assert not [f for f in run_qc(slug) if f[0] == "BLOCKER"]
+
+
+def test_plate_export_and_diff_since_order(candidates):
+    slug = store.new_project("Cortex", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    store.save_probes(slug, probes)
+    n = sum(p["probe"].passes_qc for p in probes)
+    lines = store.export_project(slug, "plate")
+    assert "plate(s)" in lines[0] and "enter your IDT prices" in lines[0]
+    rev = store.load_meta(slug)["revision"]
+    assert {p.name for p in store.exports(slug)} == {f"r{rev}_expression_plate1.csv",
+                                                     f"r{rev}_expression_pooling.csv"}
+    assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}
+
+    probes = store.load_probes(slug)
+    first = next(p for p in probes if p["probe"].passes_qc)
+    first["probe"].lbar_seq = "TTTT" * 5
+    removed = next(p for p in probes if p["probe"].passes_qc and p is not first)
+    removed["state"] = "removed"
+    store.save_probes(slug, probes)
+    diff = store.order_diff(slug)
+    assert diff["changed"] == {first["id"]: ["lbar_seq"]} and diff["removed"] == [removed["id"]]
+    assert n >= 2
+
+
+def test_plate_cost_uses_entered_prices(candidates):
+    slug = store.new_project("Cortex", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    store.save_probes(slug, probes)
+    meta = store.load_meta(slug)
+    meta["order_settings"] = {"per_dna_base": 1.0, "currency": "SEK"}
+    store.save_meta(slug, meta)
+    assert "SEK at your prices" in store.export_project(slug, "plate")[0]

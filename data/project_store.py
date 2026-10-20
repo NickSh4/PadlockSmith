@@ -225,7 +225,7 @@ def duplicate(slug: str) -> str:
     new = _slug(meta["name"] + " copy")
     shutil.copytree(root() / slug, root() / new)
     meta["name"] += " (copy)"
-    meta["ordered_revision"] = None
+    meta["ordered_revision"] = meta["ordered_snapshot"] = None
     save_meta(new, meta)
     log(new, "duplicated", f"from {slug}")
     return new
@@ -262,21 +262,76 @@ def export_path(slug: str, panel: str, kind: str, ext: str) -> Path:
 
 
 EXPORT_FORMATS = {"csv": ("CSV", ".csv"), "tsv": ("TSV", ".tsv"),
-                  "idt": ("IDT order", ".csv"), "fasta": ("FASTA", ".fa")}
+                  "idt": ("IDT order", ".csv"), "plate": ("IDT plates + pooling", ".csv"),
+                  "fasta": ("FASTA", ".fa")}
+
+# Prices default to 0 ("not entered"): the estimate is never based on invented prices.
+ORDER_DEFAULTS = {"plate_size": 96, "stock_um": 100.0, "per_probe_um": 1.0, "pool_ul": 100.0,
+                  "currency": "SEK", "per_dna_base": 0.0, "per_rna_base": 0.0, "per_phos": 0.0}
+ORDERED_FIELDS = ("arm3", "arm5", "rn_bases", "lbar_seq", "idt_notation")
+
+
+def order_settings(meta: dict) -> dict:
+    return {**ORDER_DEFAULTS, **(meta.get("order_settings") or {})}
+
+
+def _export_plates(slug: str, panel: str, group: list, settings: dict) -> str:
+    from export import plates
+    rows = plates.layout(group, int(settings["plate_size"]))
+    pool = plates.pooling(rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"])
+    for n in sorted({r["plate"] for r in rows}):
+        path = export_path(slug, panel, f"plate{n}", ".csv")
+        plates.write(path, [r for r in rows if r["plate"] == n],
+                     [("well", "Well Position"), ("name", "Name"), ("sequence", "Sequence")])
+        log(slug, "exported", path.name)
+    path = export_path(slug, panel, "pooling", ".csv")
+    plates.write(path, pool, [("plate", "Plate"), ("well", "Well"), ("name", "Name"),
+                              ("volume_ul", f'Volume (µL) for {settings["pool_ul"]:g} µL pool')])
+    log(slug, "exported", path.name)
+    line = (f"{len({r['plate'] for r in rows})} × {settings['plate_size']}-well plate(s), "
+            f"{pool[0]['volume_ul']:g} µL of each {settings['stock_um']:g} µM stock per pool")
+    if settings["per_dna_base"] or settings["per_rna_base"] or settings["per_phos"]:
+        total = plates.cost(group, settings["per_dna_base"], settings["per_rna_base"], settings["per_phos"])
+        line += f"; estimated {total:,.2f} {settings['currency']} at your prices"
+    else:
+        line += "; enter your IDT prices for a cost estimate"
+    return line
+
+
+def order_diff(slug: str) -> dict:
+    """What changed since the frozen order: {"added", "removed", "changed": {id: [fields]}}."""
+    meta = load_meta(slug)
+    snap = meta.get("ordered_snapshot")
+    path = root() / slug / snap if snap else None
+    if not path or not path.exists():
+        return {}
+    snap = json.loads(path.read_text(encoding="utf-8"))
+    then = {p["id"]: p for p in snap["probes"]}
+    now = {p["id"]: p["probe"] for p in load_probes(slug)
+           if p["state"] != "removed" and p["panel"] in snap["panels"]}
+    changed = {}
+    for i in then.keys() & now.keys():
+        fields = [f for f in ORDERED_FIELDS if then[i].get(f) != getattr(now[i], f)]
+        if fields:
+            changed[i] = fields
+    return {"added": sorted(now.keys() - then.keys()), "removed": sorted(then.keys() - now.keys()),
+            "changed": dict(sorted(changed.items()))}
 
 
 def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
     """Write one file per panel into exports/; return one status line per panel.
 
-    An IDT export freezes the revision, which drives the "changed since the order" banner.
+    An IDT or plate export freezes the revision and snapshots the ordered probes, which drive
+    the "changed since the order" banner and its diff.
     """
     from export.csv_export import export_csv, export_tsv
     from export.idt_export import export_idt_order
     live = [p for p in load_probes(slug) if p["state"] != "removed"]
-    lines, ordered = [], False
+    settings = order_settings(load_meta(slug))
+    lines, ordered = [], {}  # panel -> the live entries that went into the order
     for panel in sorted({p["panel"] for p in live}):
-        group = [p["probe"] for p in live if p["panel"] == panel
-                 and (p["probe"].passes_qc or not passing_only)]
+        entries = [p for p in live if p["panel"] == panel and (p["probe"].passes_qc or not passing_only)]
+        group = [p["probe"] for p in entries]
         if not group:
             continue
         path = export_path(slug, panel, fmt, EXPORT_FORMATS[fmt][1])
@@ -287,7 +342,12 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
                 export_tsv(group, path)
             elif fmt == "idt":
                 export_idt_order(group, path)
-                ordered = True
+                ordered[panel] = entries
+            elif fmt == "plate":
+                lines.append(f"{panel.capitalize()} panel: {len(group)} probes → "
+                             + _export_plates(slug, panel, group, settings))
+                ordered[panel] = entries
+                continue
             else:
                 with open(path, "w", encoding="utf-8") as f:
                     for c in group:
@@ -300,6 +360,11 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
     if ordered:
         meta = load_meta(slug)
         meta["ordered_revision"] = meta["revision"]
+        meta["ordered_snapshot"] = f"ordered_r{meta['revision']}.json"
+        _write_json(root() / slug / meta["ordered_snapshot"],
+                    {"panels": sorted(ordered), "probes": [
+                        {"id": p["id"], **{f: getattr(p["probe"], f) for f in ORDERED_FIELDS}}
+                        for entries in ordered.values() for p in entries]})
         save_meta(slug, meta)
     return lines or ["No probes to export."]
 

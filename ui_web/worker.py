@@ -22,11 +22,18 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
                   local_fasta_path=meta["fasta_path"], lbar_map=meta["barcodes"],
                   genome_build=getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "GRCh38"),
                   on_progress=log, cancel_event=cancel)
+    blast = meta.get("blast") or {}
+    blast_on = bool(blast.get("enabled") and blast.get("db"))
     new, ran, not_found, failed, notes = [], set(), set(), {}, {}
     for panel, proto_value in meta["panels"].items():
         proto = Protocol(proto_value)
-        active = build_active(presets[preset_id(proto)], meta["overrides"].get(panel, {}))
+        overrides = meta["overrides"].get(panel, {})
+        if blast_on:
+            overrides = {**overrides, "blast_databases": [blast["db"]]}
+        active = build_active(presets[preset_id(proto)], overrides)
         if panel == "genotyping" and meta.get("genotyping_genes"):
+            if blast_on:
+                log("BLAST skipped for genotyping: the arms target the other species by design")
             cands, notes, nf, fl = run_genotyping(
                 meta["genotyping_genes"], active, meta["species"], meta["species_b"],
                 meta["source"], meta["fasta_path"], meta.get("fasta_path_b", ""),
@@ -38,12 +45,12 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
             failed.update(fl)
             continue
         if panel == "expression" and meta["genes"]:
-            result = run_pipeline(meta["genes"], active, proto, **common)
+            result = run_pipeline(meta["genes"], active, proto, run_blast=blast_on, **common)
         elif panel == "mutation" and meta["variants"]:
             variants, _ = parse_hgvs_batch("\n".join(meta["variants"]))
             for v in variants:
                 v.generate_wt = meta["generate_wt"]
-            result = run_variant_pipeline(variants, active, proto, **common)
+            result = run_variant_pipeline(variants, active, proto, run_blast=blast_on, **common)
         else:
             continue
         ran.add(panel)
