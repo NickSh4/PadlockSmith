@@ -147,3 +147,16 @@ def test_plate_cost_uses_entered_prices(candidates):
     meta["order_settings"] = {"per_dna_base": 1.0, "currency": "SEK"}
     store.save_meta(slug, meta)
     assert "SEK at your prices" in store.export_project(slug, "plate")[0]
+
+
+def test_diff_ignores_probes_left_out_of_a_passing_only_order(candidates):
+    slug = store.new_project("Cortex", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    probes[0]["probe"].qc_errors.append("forced fail")  # never ordered
+    store.save_probes(slug, probes)
+    store.export_project(slug, "plate")
+    store.set_state(slug, [probes[1]["id"]], "locked")  # raises the revision, changes nothing ordered
+    assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}

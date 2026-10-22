@@ -104,11 +104,13 @@ def render(slug: str, tab: str = ""):
             with ui.tab_panel("settings").style("padding: 10px 0"):
                 _settings_tab(slug, meta, presets)
 
-        if meta["ordered_revision"] is not None and meta["revision"] > meta["ordered_revision"]:
+        diff = store.order_diff(slug) if meta["ordered_revision"] is not None else {}
+        counts = ", ".join(f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k))
+        # no snapshot (ordered before diffs existed): fall back to the revision check
+        if meta["ordered_revision"] is not None and meta["revision"] > meta["ordered_revision"] \
+                and (counts or not diff):
             ordered = next((h["time"] for h in reversed(store.history(slug)) if h["action"] == "exported"
                             and ("_idt" in h["detail"] or "_plate" in h["detail"])), "")
-            diff = store.order_diff(slug)
-            counts = ", ".join(f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k))
             ui.html(f'<div class="pl-banner">⚠ Changed since the IDT order'
                     f'{" of " + ordered[:10] if ordered else ""} (revision {meta["ordered_revision"]} → '
                     f'{meta["revision"]}){": " + counts if counts else ""}. Re-export before re-ordering.</div>')

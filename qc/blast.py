@@ -55,31 +55,45 @@ def blast_available() -> bool:
     return shutil.which("blastn") is not None
 
 
-def run_blast(
-    sequence: str,
+def _db_stamp(db: str) -> str:
+    """Newest mtime of the DB's files, so a rebuild at the same path invalidates the cache."""
+    import glob
+    times = [os.path.getmtime(f) for f in glob.glob(glob.escape(db) + ".*")]
+    return str(max(times)) if times else ""
+
+
+def run_blast_many(
+    sequences: list[str],
     db: str = "refseq_mrna",
     identity_threshold: float = 85.0,
     min_aligned: int = 15,
     remote: bool = False,
     use_cache: bool = True,
-) -> list[BlastHit]:
-    """Run blastn against a database. Returns hits above threshold.
+) -> dict[str, list[BlastHit]]:
+    """One blastn run for many arms; returns {sequence: hits above threshold}.
 
-    Phase 2: Results are cached on disk.
+    Arms are antisense to the mRNA, so only minus-strand hits are sites an arm can bind;
+    plus-strand hits are the arm's own sequence and are not searched. Results are cached
+    per sequence on disk.
     """
-    # Check cache first
-    if use_cache:
-        cache = get_blast_cache()
-        cache_key = make_cache_key(sequence, db, str(identity_threshold), str(min_aligned))
-        cached = cache.get(cache_key)
+    seqs = list(dict.fromkeys(sequences))
+    out: dict[str, list[BlastHit]] = {}
+    cache = get_blast_cache() if use_cache else None
+    stamp = _db_stamp(db)
+    keys = {q: make_cache_key(q, db, stamp, "minus", str(identity_threshold), str(min_aligned)) for q in seqs}
+    for q in seqs:
+        cached = cache.get(keys[q]) if cache else None
         if cached is not None:
-            return [BlastHit.from_dict(h) for h in cached]
+            out[q] = [BlastHit.from_dict(h) for h in cached]
+    todo = [q for q in seqs if q not in out]
+    if not todo:
+        return out
 
     if not blast_available() and not remote:
         raise BlastUnavailable()
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".fa", delete=False) as f:
-        f.write(f">query\n{sequence}\n")
+        f.write("".join(f">q{i}\n{q}\n" for i, q in enumerate(todo)))
         query_file = f.name
 
     try:
@@ -87,20 +101,22 @@ def run_blast(
             "blastn",
             "-query", query_file,
             "-db", db,
-            "-outfmt", "6 sseqid pident length mismatch evalue sstrand",
+            "-outfmt", "6 qseqid sseqid pident length mismatch evalue sstrand",
+            "-strand", "minus",
             "-evalue", "10",
             "-word_size", "11",
             "-max_target_seqs", "50",
         ]
         if remote:
             cmd.append("-remote")
+        # shortcut: timeout grows 2 s per arm, upgrade if very large panels time out on slow disks
+        timeout = _BLAST_TIMEOUT + 2 * len(todo)
 
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True,
-                                    timeout=_BLAST_TIMEOUT)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as e:
             raise ExternalToolError(
-                f"blastn timed out after {_BLAST_TIMEOUT}s on db={db}",
+                f"blastn timed out after {timeout}s on db={db}",
                 tool="blastn") from e
         except FileNotFoundError as e:
             raise BlastUnavailable() from e
@@ -114,37 +130,80 @@ def run_blast(
             raise ExternalToolError(f"blastn failed on db={db}: {detail}",
                                     tool="blastn")
 
-        hits = []
+        found: dict[str, list[BlastHit]] = {q: [] for q in todo}
         for line in result.stdout.strip().splitlines():
             parts = line.split("\t")
-            if len(parts) < 6:
-                continue
             try:
+                q = todo[int(parts[0][1:])]
                 h = BlastHit(
-                    subject_id=parts[0],
-                    identity=float(parts[1]),
-                    aligned_length=int(parts[2]),
-                    mismatches=int(parts[3]),
-                    evalue=float(parts[4]),
-                    strand=parts[5],
+                    subject_id=parts[1],
+                    identity=float(parts[2]),
+                    aligned_length=int(parts[3]),
+                    mismatches=int(parts[4]),
+                    evalue=float(parts[5]),
+                    strand=parts[6],
                 )
-            except ValueError:
+            except (ValueError, IndexError):
                 # A single malformed row shouldn't sink the whole result set,
                 # but we must not silently treat it as "no hit" either.
                 log.warning("Skipping unparseable blastn row: %r", line)
                 continue
             if h.identity >= identity_threshold and h.aligned_length >= min_aligned:
-                hits.append(h)
+                found[q].append(h)
 
-        if use_cache:
-            cache.put(cache_key, [h.to_dict() for h in hits])
-
-        return hits
+        for q, hits in found.items():
+            if cache:
+                cache.put(keys[q], [h.to_dict() for h in hits])
+            out[q] = hits
+        return out
     finally:
         try:
             os.unlink(query_file)
         except OSError:
             pass
+
+
+def run_blast(sequence: str, db: str = "refseq_mrna", identity_threshold: float = 85.0,
+              min_aligned: int = 15, remote: bool = False, use_cache: bool = True) -> list[BlastHit]:
+    """blastn for one arm (see run_blast_many)."""
+    return run_blast_many([sequence], db, identity_threshold, min_aligned, remote, use_cache)[sequence]
+
+
+def check_arms_specificity(
+    arms: list[tuple[str, object]],
+    identity_threshold: float = 85.0,
+    min_aligned: int = 15,
+    databases: list[str] | None = None,
+    use_cache: bool = True,
+) -> list[tuple[bool | None, list[str], int]]:
+    """check_arm_specificity for many (arm, own transcript IDs) pairs, one blastn run per DB."""
+    if not blast_available():
+        return [(None, ["BLAST not available locally; specificity UNKNOWN "
+                        "(install BLAST+ or use the k-mer prefilter)"], 0) for _ in arms]
+    own = [[ids] if isinstance(ids, str) else list(ids) for _, ids in arms]
+    results: list[list] = [[True, [], 0] for _ in arms]
+    for db in databases or ["refseq_mrna"]:
+        try:
+            hits = run_blast_many([a for a, _ in arms], db=db, identity_threshold=identity_threshold,
+                                  min_aligned=min_aligned, use_cache=use_cache)
+        except (BlastUnavailable, ExternalToolError) as e:
+            # Could not determine specificity against this database.
+            log.warning("BLAST failed on db=%s: %s", db, e)
+            for r in results:
+                r[1].append(f"BLAST FAILED on {db}: {e} — specificity UNKNOWN")
+                r[0] = None
+            continue
+        for (arm, _), ids, r in zip(arms, own, results):
+            off = [h for h in hits[arm] if not any(tid in h.subject_id for tid in ids)]
+            r[2] += len(off)
+            if off and r[0] is not None:
+                r[0] = False
+            r[1] += [f"Off-target in {db}: {h.subject_id} ({h.identity:.1f}% over {h.aligned_length}nt, "
+                     f"{h.strand})" for h in off[:3]]
+    for r in results:
+        if r[0] is True and not r[1]:
+            r[1].append("BLAST specificity OK (no significant off-targets)")
+    return [tuple(r) for r in results]
 
 
 def check_arm_specificity(
@@ -169,46 +228,8 @@ def check_arm_specificity(
     target_transcript_id may be one ID or a collection (all isoforms of the
     target gene); hits on any of them are on-target.
     """
-    own_ids = ([target_transcript_id] if isinstance(target_transcript_id, str)
-               else list(target_transcript_id))
-    if not blast_available():
-        return None, ["BLAST not available locally; specificity UNKNOWN "
-                      "(install BLAST+ or use the k-mer prefilter)"], 0
-
-    dbs = databases or ["refseq_mrna"]
-    messages: list[str] = []
-    passes: bool | None = True
-    total_off_targets = 0
-
-    for db in dbs:
-        try:
-            hits = run_blast(arm_seq, db=db,
-                             identity_threshold=identity_threshold,
-                             min_aligned=min_aligned,
-                             use_cache=use_cache)
-        except (BlastUnavailable, ExternalToolError) as e:
-            # Could not determine specificity against this database.
-            log.warning("BLAST failed on db=%s: %s", db, e)
-            messages.append(f"BLAST FAILED on {db}: {e} — specificity UNKNOWN")
-            passes = None
-            continue
-
-        off_targets = [h for h in hits
-                       if not any(tid in h.subject_id for tid in own_ids)]
-        total_off_targets += len(off_targets)
-        if off_targets:
-            if passes is not None:
-                passes = False
-            for h in off_targets[:3]:
-                messages.append(
-                    f"Off-target in {db}: {h.subject_id} "
-                    f"({h.identity:.1f}% over {h.aligned_length}nt, {h.strand})"
-                )
-
-    if passes is True and not messages:
-        messages.append("BLAST specificity OK (no significant off-targets)")
-
-    return passes, messages, total_off_targets
+    return check_arms_specificity([(arm_seq, target_transcript_id)], identity_threshold,
+                                  min_aligned, databases, use_cache)[0]
 
 
 def build_db(fasta: str, out_dir=None) -> str:

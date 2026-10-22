@@ -308,7 +308,8 @@ def order_diff(slug: str) -> dict:
     snap = json.loads(path.read_text(encoding="utf-8"))
     then = {p["id"]: p for p in snap["probes"]}
     now = {p["id"]: p["probe"] for p in load_probes(slug)
-           if p["state"] != "removed" and p["panel"] in snap["panels"]}
+           if p["state"] != "removed" and p["panel"] in snap["panels"]
+           and (p["probe"].passes_qc or not snap.get("passing_only", True))}  # same filter as the order
     changed = {}
     for i in then.keys() & now.keys():
         fields = [f for f in ORDERED_FIELDS if then[i].get(f) != getattr(now[i], f)]
@@ -362,7 +363,7 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
         meta["ordered_revision"] = meta["revision"]
         meta["ordered_snapshot"] = f"ordered_r{meta['revision']}.json"
         _write_json(root() / slug / meta["ordered_snapshot"],
-                    {"panels": sorted(ordered), "probes": [
+                    {"panels": sorted(ordered), "passing_only": passing_only, "probes": [
                         {"id": p["id"], **{f: getattr(p["probe"], f) for f in ORDERED_FIELDS}}
                         for entries in ordered.values() for p in entries]})
         save_meta(slug, meta)

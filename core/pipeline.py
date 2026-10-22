@@ -44,7 +44,7 @@ from core.sequence import validate_sequence
 from core.variants import VariantSpec, map_variant_to_mrna
 from core.regions import build_designable_regions, DesignableRegion
 from qc.kmer import KmerIndex
-from qc.blast import check_arm_specificity, blast_available
+from qc.blast import check_arms_specificity, blast_available
 from adapters.ncbi import NCBIRefSeqAdapter
 from adapters.ensembl import EnsemblAdapter
 from adapters.local_fasta import LocalFastaAdapter
@@ -333,14 +333,13 @@ def _stage_blast_qc(
         use_cache=True,
     )
 
-    for cand in candidates:
-        if cancel_event and cancel_event.is_set():
-            break
-        pass5, _msgs5, hits5 = check_arm_specificity(
-            cand.arm5, target_transcript_id=all_sequences[cand.target.gene_symbol].keys(), **kwargs)
-        pass3, _msgs3, hits3 = check_arm_specificity(
-            cand.arm3, target_transcript_id=all_sequences[cand.target.gene_symbol].keys(), **kwargs)
-
+    if cancel_event and cancel_event.is_set():
+        log.step_end(step, success=False, summary="cancelled")
+        return
+    arms = [(arm, all_sequences[c.target.gene_symbol].keys()) for c in candidates for arm in (c.arm5, c.arm3)]
+    checked = check_arms_specificity(arms, **kwargs)  # one blastn run per database, not per arm
+    for i, cand in enumerate(candidates):
+        (pass5, _msgs5, hits5), (pass3, _msgs3, hits3) = checked[2 * i], checked[2 * i + 1]
         cand.qc_report.blast_hits_arm5 = hits5
         cand.qc_report.blast_hits_arm3 = hits3
         cand.blast_arm5_pass = pass5

@@ -15,15 +15,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.errors import BlastUnavailable, ExternalToolError  # noqa: E402
 from qc.blast import (  # noqa: E402
-    BlastHit, blast_available, check_arm_specificity, run_blast,
+    BlastHit, _db_stamp, blast_available, check_arm_specificity, check_arms_specificity, run_blast,
 )
 
 
 ARM = "AGGCACTCTTGCCTACGCCA"
 
-# blastn -outfmt 6: sseqid pident length mismatch evalue sstrand
-CLEAN_ROW = "NM_004985.5\t100.0\t20\t0\t1e-05\tplus"
-OFFTARGET_ROW = "NM_999999.1\t95.0\t20\t1\t1e-04\tplus"
+# blastn -outfmt 6: qseqid sseqid pident length mismatch evalue sstrand
+CLEAN_ROW = "q0\tNM_004985.5\t100.0\t20\t0\t1e-05\tminus"
+OFFTARGET_ROW = "q0\tNM_999999.1\t95.0\t20\t1\t1e-04\tminus"
 
 
 class _Completed:
@@ -74,12 +74,12 @@ class TestRunBlast:
         assert hits[0].identity == 100.0
 
     def test_filters_hits_below_identity_threshold(self, monkeypatch, no_cache, blast_present):
-        low = "NM_1\t70.0\t20\t6\t1e-02\tplus"
+        low = "q0\tNM_1\t70.0\t20\t6\t1e-02\tminus"
         _mock_run(monkeypatch, _Completed(stdout=low))
         assert run_blast(ARM, identity_threshold=85.0) == []
 
     def test_filters_hits_below_min_aligned(self, monkeypatch, no_cache, blast_present):
-        short = "NM_1\t100.0\t8\t0\t1e-02\tplus"
+        short = "q0\tNM_1\t100.0\t8\t0\t1e-02\tminus"
         _mock_run(monkeypatch, _Completed(stdout=short))
         assert run_blast(ARM, min_aligned=15) == []
 
@@ -229,3 +229,44 @@ class TestBlastHit:
     def test_roundtrips_through_dict(self):
         h = BlastHit("NM_1", 98.5, 20, 1, 1e-7, "plus")
         assert BlastHit.from_dict(h.to_dict()) == h
+
+
+class TestBatch:
+
+    def test_one_minus_strand_run_for_many_arms(self, monkeypatch, no_cache, blast_present):
+        """Arms are antisense: only minus-strand hits can bind. All arms go in one blastn call."""
+        calls = []
+
+        def fake(cmd, **k):
+            calls.append(cmd)
+            return _Completed(stdout="q1\tNM_999999.1\t100.0\t20\t0\t1e-05\tminus")
+        monkeypatch.setattr("subprocess.run", fake)
+        other = "TTTTCCCCGGGGAAAATTTT"
+        res = check_arms_specificity([(ARM, "NM_004985.5"), (other, ["NM_004985.5"])])
+        assert len(calls) == 1 and calls[0][calls[0].index("-strand") + 1] == "minus"
+        assert res[0][0] is True and res[1][0] is False and res[1][2] == 1
+
+    def test_cache_key_changes_when_db_is_rebuilt(self, tmp_path):
+        db = tmp_path / "tx"
+        assert _db_stamp(str(db)) == ""
+        (tmp_path / "tx.nsq").write_text("x")
+        first = _db_stamp(str(db))
+        os.utime(tmp_path / "tx.nsq", (1, 1e9))
+        assert first and _db_stamp(str(db)) != first
+
+
+@pytest.mark.skipif(not blast_available(), reason="BLAST+ not installed")
+def test_real_blast_finds_binding_site_not_own_sequence(tmp_path):
+    import random
+    from qc.blast import build_db
+    from core.sequence import reverse_complement
+    rng = random.Random(1)
+    mrna = "".join(rng.choice("ACGT") for _ in range(600))
+    arm = reverse_complement(mrna[100:122])  # antisense, as the designer stores arms
+    other = "".join(rng.choice("ACGT") for _ in range(600))
+    binder = other[:200] + mrna[100:122] + other[222:]  # sense site: the arm binds here
+    copy = other[:200] + arm + other[222:]  # the arm's own sequence: no binding
+    (tmp_path / "tx.fa").write_text(f">NM_1.1\n{mrna}\n>NM_2.1\n{binder}\n>NM_3.1\n{copy}\n")
+    db = build_db(str(tmp_path / "tx.fa"), tmp_path / "db")
+    passes, msgs, n = check_arm_specificity(arm, "NM_1.1", databases=[db], use_cache=False)
+    assert passes is False and n == 1 and "NM_2.1" in msgs[0]
