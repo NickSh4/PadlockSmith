@@ -61,3 +61,25 @@ def test_idt_export_refuses_placeholder_barcode_on_plates():
     p.lbar_seq = "NNNN"
     with pytest.raises(ValueError, match="No barcode"):
         plates.layout([p])
+
+
+def test_order_form_matches_idt_template_and_checks_scale():
+    long = _probe(0, idt="/5Phos/" + "ACGT" * 15 + " rG")  # 60 DNA + 1 RNA base
+    rows = plates.layout([long, copy.deepcopy(long)], 96)
+    form = plates.order_form(rows, [long, long], "proj_expression", "4 nmole Ultramer DNA Plate Oligo",
+                             "Standard Desalting")
+    assert len(plates.ORDER_COLUMNS) == 12 and len(form[0]) == 12
+    assert form[1][:3] == ["proj_expression plate 1", "B1", rows[1]["name"]]
+    assert form[0][3].endswith("rG") and form[0][6] == "Full Yield" and form[0][11] == "contains RNA base (rN)"
+    with pytest.raises(ValueError, match="15-60 bases"):
+        plates.order_form(rows, [long, long], "p", "25 nmole DNA Plate Oligo", "Standard Desalting")
+    with pytest.raises(ValueError, match="isn't offered"):
+        plates.order_form(rows, [long, long], "p", "4 nmole Ultramer DNA Plate Oligo", "HPLC Purification")
+    assert plates.length(long) == 61
+
+
+def test_dna_only_probe_gets_no_rna_note():
+    dna = _probe(0, idt="/5Phos/" + "ACGT" * 15)
+    form = plates.order_form(plates.layout([dna]), [dna], "p", "4 nmole Ultramer DNA Plate Oligo",
+                             "Standard Desalting")
+    assert form[0][11] == ""

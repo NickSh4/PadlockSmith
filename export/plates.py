@@ -14,6 +14,28 @@ from export.idt_export import check_barcodes, order_name
 
 PLATES = {96: (8, 12), 384: (16, 24)}
 
+# IDT "Plate Order Form" sheet: scale -> (allowed lengths or None, purifications), as listed
+# in IDT's plate order template (Instructions sheet and the scale drop-down).
+SCALES = {
+    "25 nmole DNA Plate Oligo": ((15, 60), ["Standard Desalting"]),
+    "100 nmole DNA Plate Oligo": ((15, 90), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
+                                             "RNase-Free HPLC Purification"]),
+    "250 nmole DNA Plate Oligo": ((5, 100), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
+                                             "RNase-Free HPLC Purification", "IE-HPLC Purification"]),
+    "1 umole DNA Plate Oligo": ((5, 100), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
+                                           "RNase-Free HPLC Purification", "IE-HPLC Purification"]),
+    "100 nmole RNA Plate Oligo": (None, ["Standard Desalting", "RNase-Free HPLC Purification"]),
+    "250 nmole RNA Plate Oligo": (None, ["Standard Desalting", "RNase-Free HPLC Purification"]),
+    "1 umole RNA Plate Oligo": (None, ["Standard Desalting", "RNase-Free HPLC Purification"]),
+    "4 nmole Ultramer DNA Plate Oligo": ((45, 200), ["Standard Desalting"]),
+    "20 nmole Ultramer DNA Plate Oligo": ((45, 200), ["Standard Desalting"]),
+    "PAGE Ultramer Plate Oligo": ((45, 200), ["PAGE Purification"]),
+}
+# Header of the order table (row 34) in IDT's Plate Order Form, in order.
+ORDER_COLUMNS = ["Plate Name", "Well Position", "Sequence Name", "Sequence", "Scale", "Purification",
+                 "Normalization Style", "Quantity (nmoles)", "Concentration (µM)", "Volume\n (µL)",
+                 "Buffer", "Notes"]
+
 
 def wells(size: int = 96) -> list[str]:
     rows, cols = PLATES[size]
@@ -26,6 +48,31 @@ def layout(probes: list[ProbeCandidate], size: int = 96) -> list[dict]:
     ws = wells(size)
     return [{"plate": i // len(ws) + 1, "well": ws[i % len(ws)], "name": order_name(c, i),
              "sequence": c.idt_notation.replace(" ", "")} for i, c in enumerate(probes)]
+
+
+def length(c: ProbeCandidate) -> int:
+    """Bases in the oligo (DNA + RNA), modifications excluded."""
+    return len(re.sub(r"/[^/]*/|\s|r(?=[ACGU])", "", c.idt_notation))
+
+
+def order_form(rows: list[dict], probes: list[ProbeCandidate], plate_prefix: str,
+               scale: str, purification: str) -> list[list]:
+    """Rows for IDT's Plate Order Form table; raises if a probe doesn't fit the scale."""
+    if scale not in SCALES:
+        raise ValueError(f"Unknown IDT scale: {scale}")
+    lengths, purifications = SCALES[scale]
+    if purification not in purifications:
+        raise ValueError(f"{purification} isn't offered for {scale} (choose {', '.join(purifications)})")
+    if lengths:
+        bad = [f"{r['name']} ({length(c)} nt)" for r, c in zip(rows, probes)
+               if not lengths[0] <= length(c) <= lengths[1]]
+        if bad:
+            raise ValueError(f"{scale} takes {lengths[0]}-{lengths[1]} bases; too long or short: "
+                             + ", ".join(bad[:4]) + (" …" if len(bad) > 4 else ""))
+    return [[f"{plate_prefix} plate {r['plate']}", r["well"], r["name"], r["sequence"], scale, purification,
+             "Full Yield", "", "", "", "",
+             "contains RNA base (rN)" if re.search(r"r[ACGU]", c.idt_notation) else ""]
+            for r, c in zip(rows, probes)]
 
 
 def pooling(rows: list[dict], stock_um: float, per_probe_um: float, pool_ul: float) -> list[dict]:

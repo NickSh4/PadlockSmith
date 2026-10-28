@@ -121,8 +121,13 @@ def test_plate_export_and_diff_since_order(candidates):
     lines = store.export_project(slug, "plate")
     assert "plate(s)" in lines[0] and "enter your IDT prices" in lines[0]
     rev = store.load_meta(slug)["revision"]
-    assert {p.name for p in store.exports(slug)} == {f"r{rev}_expression_plate1.csv",
+    assert {p.name for p in store.exports(slug)} == {f"r{rev}_expression_plate_order.csv",
                                                      f"r{rev}_expression_pooling.csv"}
+    import csv
+    with open(store.root() / slug / "exports" / f"r{rev}_expression_plate_order.csv", encoding="utf-8-sig") as f:
+        table = list(csv.reader(f))
+    assert table[0][:4] == ["Plate Name", "Well Position", "Sequence Name", "Sequence"]
+    assert table[1][:2] == [f"{slug}_expression plate 1", "A1"] and table[1][4] == "4 nmole Ultramer DNA Plate Oligo"
     assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}
 
     probes = store.load_probes(slug)

@@ -13,6 +13,7 @@ from core.genotyping import species_label
 from core.variants import parse_hgvs_batch
 from data import project_store as store
 from data.models import SPECIES_REGISTRY
+from export import plates
 from export.idt_export import parse_barcodes
 
 from .layout import page_shell, label, primary, secondary, badge, ago
@@ -412,12 +413,19 @@ def _order_settings(slug: str):
     with ui.row().classes("items-end").style("gap: 10px; margin-top: 8px") as box:
         ui.select({96: "96-well", 384: "384-well"}, value=cfg["plate_size"], label="Plate",
                   on_change=lambda e: save("plate_size", e.value)).props("outlined dense").style("width: 110px")
+        ui.select(list(plates.SCALES), value=cfg["scale"], label="IDT scale",
+                  on_change=lambda e: save("scale", e.value)).props("outlined dense").style("width: 260px")
+        ui.select(sorted({p for _, ps in plates.SCALES.values() for p in ps}), value=cfg["purification"],
+                  label="Purification", on_change=lambda e: save("purification", e.value)) \
+            .props("outlined dense").style("width: 230px")
         for key, title in [("stock_um", "Stock µM"), ("per_probe_um", "Per probe in pool µM"),
                            ("pool_ul", "Pool µL"), ("per_dna_base", "Price / DNA base"),
                            ("per_rna_base", "Price / RNA base"), ("per_phos", "5′-Phos fee")]:
             ui.number(title, value=cfg[key], min=0, format="%g",
-                      on_change=lambda e, k=key: save(k, float(e.value or 0)))                 .props("outlined dense").style("width: 130px")
-        ui.input("Currency", value=cfg["currency"], on_change=lambda e: save("currency", e.value))             .props("outlined dense").style("width: 80px")
+                      on_change=lambda e, k=key: save(k, float(e.value or 0))) \
+                .props("outlined dense").style("width: 130px")
+        ui.input("Currency", value=cfg["currency"], on_change=lambda e: save("currency", e.value)) \
+            .props("outlined dense").style("width: 80px")
     return box
 
 

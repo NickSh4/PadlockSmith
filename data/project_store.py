@@ -11,6 +11,7 @@ A folder can be copied, emailed or put in git as-is.
 """
 from __future__ import annotations
 
+import csv
 import datetime
 import json
 import os
@@ -266,7 +267,8 @@ EXPORT_FORMATS = {"csv": ("CSV", ".csv"), "tsv": ("TSV", ".tsv"),
                   "fasta": ("FASTA", ".fa")}
 
 # Prices default to 0 ("not entered"): the estimate is never based on invented prices.
-ORDER_DEFAULTS = {"plate_size": 96, "stock_um": 100.0, "per_probe_um": 1.0, "pool_ul": 100.0,
+ORDER_DEFAULTS = {"plate_size": 96, "scale": "4 nmole Ultramer DNA Plate Oligo",
+                  "purification": "Standard Desalting", "stock_um": 100.0, "per_probe_um": 1.0, "pool_ul": 100.0,
                   "currency": "SEK", "per_dna_base": 0.0, "per_rna_base": 0.0, "per_phos": 0.0}
 ORDERED_FIELDS = ("arm3", "arm5", "rn_bases", "lbar_seq", "idt_notation")
 
@@ -279,11 +281,11 @@ def _export_plates(slug: str, panel: str, group: list, settings: dict) -> str:
     from export import plates
     rows = plates.layout(group, int(settings["plate_size"]))
     pool = plates.pooling(rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"])
-    for n in sorted({r["plate"] for r in rows}):
-        path = export_path(slug, panel, f"plate{n}", ".csv")
-        plates.write(path, [r for r in rows if r["plate"] == n],
-                     [("well", "Well Position"), ("name", "Name"), ("sequence", "Sequence")])
-        log(slug, "exported", path.name)
+    form = plates.order_form(rows, group, f"{slug}_{panel}", settings["scale"], settings["purification"])
+    path = export_path(slug, panel, "plate_order", ".csv")
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:  # BOM so Excel reads µ correctly
+        csv.writer(f).writerows([plates.ORDER_COLUMNS] + form)
+    log(slug, "exported", path.name)
     path = export_path(slug, panel, "pooling", ".csv")
     plates.write(path, pool, [("plate", "Plate"), ("well", "Well"), ("name", "Name"),
                               ("volume_ul", f'Volume (µL) for {settings["pool_ul"]:g} µL pool')])
