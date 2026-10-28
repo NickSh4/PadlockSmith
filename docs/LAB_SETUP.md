@@ -28,8 +28,8 @@ mkdir C:\dev; cd C:\dev
 # macOS
 mkdir -p ~/dev && cd ~/dev
 
-git clone https://github.com/<OWNER>/padlock-designer.git
-cd padlock-designer
+git clone https://github.com/NickSH4/PadlockSmith.git
+cd PadlockSmith
 ```
 
 The first time, git opens a browser window to sign in to GitHub. That's it —
@@ -62,6 +62,24 @@ Check a probe list before ordering, whether or not this tool made it:
 ```bash
 python tools/padlock_qc.py my_probes.csv --protocol KOD
 ```
+
+### Optional: off-target check with BLAST+
+
+Without BLAST+ the designs still run, but arm specificity shows as unknown.
+
+1. Install NCBI BLAST+ from
+   <https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/LATEST/> (Windows:
+   the `win64` installer; macOS: `brew install blast`), make sure its `bin`
+   folder is on PATH, and restart the app.
+2. Download a transcript FASTA **from the same source your project designs
+   from**: RefSeq RNA (`*.rna.fna.gz` under
+   <https://ftp.ncbi.nlm.nih.gov/refseq/>) for NCBI RefSeq projects, or
+   Ensembl cDNA (<https://ftp.ensembl.org/pub/current_fasta/>) for Ensembl
+   projects. Unzip it. With a mismatched source every probe shows off-targets
+   on its own gene; the app warns you if that happens.
+3. In the project's **Settings → Specificity · BLAST+**, paste the FASTA path,
+   click **Build**, and tick **Run BLAST on design**. Building takes a few minutes once;
+   a design run with BLAST takes minutes longer than without.
 
 ## 5. Getting updates
 
@@ -106,7 +124,7 @@ mkdocs serve                # opens http://127.0.0.1:8000
 ## Problems
 
 - **`pip install -e .` says no `pyproject.toml` found** — you're not in the
-  repository folder. `cd` into `padlock-designer` first.
+  repository folder. `cd` into `PadlockSmith` first.
 - **`Python version >=3.11 required`** — activate the conda environment.
 - **Genes listed as "RETRYABLE"** — NCBI/Ensembl rate-limited you or the
   network dropped. Those genes are *not* confirmed absent; run again.

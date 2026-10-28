@@ -27,7 +27,7 @@ Padlock Probe Designer automates the design of padlock (molecular inversion) pro
 ```bash
 # Clone the repository
 git clone https://github.com/NickSH4/PadlockSmith.git   # private â€” see docs/LAB_SETUP.md
-cd padlock-designer
+cd PadlockSmith
 
 # Install with pip (requires Python >= 3.11)
 pip install .
