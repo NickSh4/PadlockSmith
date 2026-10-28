@@ -272,8 +272,9 @@ def _id_source(seq_id: str) -> str:
 
 def source_mismatch(db: str, design_source: str) -> str:
     """A warning when a DB built here holds IDs from another source than the design, else ''."""
+    from pathlib import Path
     try:
-        built = open(db + ".source", encoding="utf-8").read().strip()
+        built = Path(db + ".source").read_text(encoding="utf-8").strip()
     except OSError:
         return ""  # built elsewhere: unknown, so no warning
     if built and design_source in ("NCBI_RefSeq", "Ensembl") and built != design_source:

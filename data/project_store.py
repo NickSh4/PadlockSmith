@@ -280,18 +280,22 @@ def order_settings(meta: dict) -> dict:
 def _export_plates(slug: str, panel: str, group: list, settings: dict) -> str:
     from export import plates
     rows = plates.layout(group, int(settings["plate_size"]))
-    pool = plates.pooling(rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"])
     form = plates.order_form(rows, group, f"{slug}_{panel}", settings["scale"], settings["purification"])
     path = export_path(slug, panel, "plate_order", ".csv")
     with open(path, "w", newline="", encoding="utf-8-sig") as f:  # BOM so Excel reads µ correctly
         csv.writer(f).writerows([plates.ORDER_COLUMNS] + form)
     log(slug, "exported", path.name)
-    path = export_path(slug, panel, "pooling", ".csv")
-    plates.write(path, pool, [("plate", "Plate"), ("well", "Well"), ("name", "Name"),
-                              ("volume_ul", f'Volume (µL) for {settings["pool_ul"]:g} µL pool')])
-    log(slug, "exported", path.name)
-    line = (f"{len({r['plate'] for r in rows})} × {settings['plate_size']}-well plate(s), "
-            f"{pool[0]['volume_ul']:g} µL of each {settings['stock_um']:g} µM stock per pool")
+    line = f"{len({r['plate'] for r in rows})} × {settings['plate_size']}-well plate(s), "
+    try:  # a pool that doesn't fit must not block the order itself
+        pool = plates.pooling(rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"])
+    except ValueError as e:
+        line += f"no pooling sheet ({e})"
+    else:
+        path = export_path(slug, panel, "pooling", ".csv")
+        plates.write(path, pool, [("plate", "Plate"), ("well", "Well"), ("name", "Name"),
+                                  ("volume_ul", f'Volume (µL) for {settings["pool_ul"]:g} µL pool')])
+        log(slug, "exported", path.name)
+        line += f"{pool[0]['volume_ul']:g} µL of each {settings['stock_um']:g} µM stock per pool"
     if settings["per_dna_base"] or settings["per_rna_base"] or settings["per_phos"]:
         total = plates.cost(group, settings["per_dna_base"], settings["per_rna_base"], settings["per_phos"])
         line += f"; estimated {total:,.2f} {settings['currency']} at your prices"

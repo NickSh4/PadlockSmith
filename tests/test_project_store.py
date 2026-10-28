@@ -110,6 +110,23 @@ def test_probe_qc_has_no_false_blockers(candidates):
     assert not [f for f in run_qc(slug) if f[0] == "BLOCKER"]
 
 
+def test_pool_that_does_not_fit_still_writes_the_order_form(candidates):
+    slug = store.new_project("Big", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    store.save_probes(slug, probes)
+    meta = store.load_meta(slug)
+    meta["order_settings"] = {"per_probe_um": 1000.0}  # 1000 µL per probe: never fits a 100 µL pool
+    store.save_meta(slug, meta)
+    lines = store.export_project(slug, "plate")
+    rev = store.load_meta(slug)["revision"]
+    assert "no pooling sheet" in lines[0]
+    assert {p.name for p in store.exports(slug)} == {f"r{rev}_expression_plate_order.csv"}
+    assert store.load_meta(slug)["ordered_revision"] == rev
+
+
 def test_plate_export_and_diff_since_order(candidates):
     slug = store.new_project("Cortex", {"expression": "T4RNL2"})
     store.merge_design(slug, candidates, {"expression"})
