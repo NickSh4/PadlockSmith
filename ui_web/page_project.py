@@ -105,24 +105,31 @@ def render(slug: str, tab: str = ""):
             with ui.tab_panel("settings").style("padding: 10px 0"):
                 _settings_tab(slug, meta, presets)
 
-        diff = store.order_diff(slug) if meta["ordered_revision"] is not None else {}
-        counts = ", ".join(f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k))
-        # no snapshot (ordered before diffs existed): fall back to the revision check
-        if meta["ordered_revision"] is not None and meta["revision"] > meta["ordered_revision"] \
-                and (counts or not diff):
-            ordered = next((h["time"] for h in reversed(store.history(slug)) if h["action"] == "exported"
-                            and ("_idt" in h["detail"] or "_plate" in h["detail"])), "")
-            ui.html(f'<div class="pl-banner">⚠ Changed since the IDT order'
-                    f'{" of " + ordered[:10] if ordered else ""} (revision {meta["ordered_revision"]} → '
-                    f'{meta["revision"]}){": " + counts if counts else ""}. Re-export before re-ordering.</div>')
-            if counts:
-                with ui.expansion("Probes changed since the order").classes("w-full pl-sub"):
-                    for i, fields in diff["changed"].items():
-                        ui.label(f"changed  {i}  ({', '.join(fields)})").classes("mono")
-                    for i in diff["added"]:
-                        ui.label(f"added    {i}").classes("mono")
-                    for i in diff["removed"]:
-                        ui.label(f"removed  {i}").classes("mono")
+        order_banner(slug)
+
+
+@ui.refreshable
+def order_banner(slug: str) -> None:
+    """'Changed since the order' banner; refreshed after an export."""
+    meta = store.load_meta(slug)
+    diff = store.order_diff(slug) if meta["ordered_revision"] is not None else {}
+    counts = ", ".join(f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k))
+    # no snapshot (ordered before diffs existed): fall back to the revision check
+    if meta["ordered_revision"] is not None and meta["revision"] > meta["ordered_revision"] \
+            and (counts or not diff):
+        ordered = next((h["time"] for h in reversed(store.history(slug)) if h["action"] == "exported"
+                        and ("_idt" in h["detail"] or "_plate" in h["detail"])), "")
+        ui.html(f'<div class="pl-banner">⚠ Changed since the IDT order'
+                f'{" of " + ordered[:10] if ordered else ""} (revision {meta["ordered_revision"]} → '
+                f'{meta["revision"]}){": " + counts if counts else ""}. Re-export before re-ordering.</div>')
+        if counts:
+            with ui.expansion("Probes changed since the order").classes("w-full pl-sub"):
+                for i, fields in diff["changed"].items():
+                    ui.label(f"changed  {i}  ({', '.join(fields)})").classes("mono")
+                for i in diff["added"]:
+                    ui.label(f"added    {i}").classes("mono")
+                for i in diff["removed"]:
+                    ui.label(f"removed  {i}").classes("mono")
 
 
 def _reload(slug: str, tab: str) -> None:
@@ -194,7 +201,8 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
                      "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}", "qc": _qc(c), "lbar": lbar,
                      "blast": {None: "—", True: "pass"}.get(c.qc_report.blast_pass,
                               f"{c.qc_report.blast_hits_arm3 + c.qc_report.blast_hits_arm5} off-target"),
-                     "state": state_icon, "issues": "; ".join(c.qc_errors + c.qc_warnings)})
+                     "state": state_icon, "issues": "; ".join(c.qc_errors + c.qc_warnings),
+                     "idt": c.idt_notation, "errors": c.qc_errors, "warnings": c.qc_warnings})
 
     with ui.row().classes("items-center").style("gap: 6px; margin-bottom: 6px"):
         acts = {name: secondary(name) for name in ("Lock", "Unlock", "Remove", "Restore")}
@@ -207,7 +215,11 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
         </q-tr>
         <q-tr v-else :props="props" :class="props.row.state_raw === 'removed' ? 'pl-row-removed' : ''">
           <q-td auto-width><q-checkbox dense size="xs" v-model="props.selected"/></q-td>
-          <q-td key="name" :props="props" class="mono c-name">{{ props.row.name }}</q-td>
+          <q-td key="name" :props="props" class="mono c-name">
+            <q-btn flat dense round size="xs" :icon="props.expand ? 'expand_less' : 'expand_more'"
+                   :aria-label="(props.expand ? 'Hide' : 'Show') + ' details of ' + props.row.name"
+                   :aria-expanded="props.expand ? 'true' : 'false'" @click="props.expand = !props.expand"/>
+            {{ props.row.name }}</q-td>
           <q-td key="pos" :props="props" class="mono">{{ props.row.pos }}</q-td>
           <q-td key="arms" :props="props" class="mono t-2">{{ props.row.arms }}</q-td>
           <q-td key="rn" :props="props" class="mono">{{ props.row.rn }}</q-td>
@@ -217,6 +229,14 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
           <q-td key="blast" :props="props" class="mono t-2">{{ props.row.blast }}</q-td>
           <q-td key="lbar" :props="props" class="mono">{{ props.row.lbar }}</q-td>
           <q-td key="state" :props="props" class="t-2">{{ props.row.state }}</q-td>
+        </q-tr>
+        <q-tr v-if="!props.row.group && props.expand" :props="props">
+          <q-td colspan="100%" style="white-space: normal">
+            <div class="mono" style="word-break: break-all">{{ props.row.idt }}</div>
+            <div v-for="e in props.row.errors" :key="e">✗ {{ e }}</div>
+            <div v-for="w in props.row.warnings" :key="w" class="t-2">⚠ {{ w }}</div>
+            <div v-if="!props.row.errors.length && !props.row.warnings.length" class="t-2">No QC issues.</div>
+          </q-td>
         </q-tr>''')
 
     def act(new_state: str):
@@ -382,6 +402,7 @@ def _files_tab(slug: str) -> None:
     def run_export():
         status.set_text("\n".join(store.export_project(slug, fmt.value, passing.value)))
         files.refresh()
+        order_banner.refresh()
     export_btn.on_click(run_export)
 
     label("Files")
@@ -506,6 +527,9 @@ def _blast_section(meta: dict) -> dict:
     """Local off-target check of both arms against a transcriptome DB built with makeblastdb."""
     cfg = meta.get("blast") or {}
     found = blast.blast_available()
+    warn = blast.source_mismatch(cfg.get("db", ""), meta["source"]) if cfg.get("db") else ""
+    if warn:
+        ui.html(f'<div class="pl-banner">⚠ {escape(warn)}</div>')
     ui.label("BLAST+ found on PATH." if found else "BLAST+ not found: install NCBI BLAST+ (win64 installer) "
              "and restart the app.").classes("pl-meta")
     db = ui.input("BLAST database", value=cfg.get("db", ""),
@@ -537,6 +561,10 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
     fields: dict = {}
     with ui.row().classes("w-full no-wrap items-start").style("gap: 24px"):
         with ui.column().style("width: 440px; gap: 0; flex-shrink: 0"):
+            with ui.row().style("margin-bottom: 8px; gap: 6px"):
+                run_btn = primary("Run design", icon="play_arrow")
+                secondary("Save", on_click=lambda: save() and ui.notify("Saved"))
+                cancel_btn = secondary("Cancel", on_click=runner.cancel)
             for panel, proto in meta["panels"].items():
                 label(f"{PANEL_NAME[panel]} · {proto}")
                 if panel == "expression":
@@ -577,8 +605,10 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                         fields[panel] = {f: ui.number(text, value=values[f]).props("outlined dense")
                                          for f, text, _ in PARAMS}
 
-            label("Specificity · BLAST+")
-            fields["blast"] = _blast_section(meta)
+            with ui.expansion("Specificity · BLAST+", icon="biotech",
+                              value=bool((meta.get("blast") or {}).get("enabled"))) \
+                    .classes("w-full").props("dense").style("margin-top: 10px"):
+                fields["blast"] = _blast_section(meta)
 
             def save() -> bool:
                 m = store.load_meta(slug)
@@ -605,10 +635,6 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                 store.log(slug, "inputs saved", f"{len(m['genes'])} genes, {len(m['variants'])} mutations")
                 return True
 
-            with ui.row().style("margin-top: 14px; gap: 6px"):
-                secondary("Save", on_click=lambda: save() and ui.notify("Saved"))
-                run_btn = primary("Run design", icon="play_arrow")
-                cancel_btn = secondary("Cancel", on_click=runner.cancel)
 
         with ui.column().style("flex: 1; min-width: 0; gap: 0"):
             label("Run log")

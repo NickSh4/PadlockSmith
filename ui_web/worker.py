@@ -8,6 +8,7 @@ from core.restraints import build_active, load_all_presets
 from core.variants import parse_hgvs_batch
 from data import project_store as store
 from data.models import Protocol, SPECIES_REGISTRY
+from qc.blast import source_mismatch
 
 
 def preset_id(protocol: Protocol | str) -> str:
@@ -24,6 +25,8 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
                   on_progress=log, cancel_event=cancel)
     blast = meta.get("blast") or {}
     blast_on = bool(blast.get("enabled") and blast.get("db"))
+    if blast_on and (warn := source_mismatch(blast["db"], meta["source"])):
+        log(f"WARNING: {warn}")
     new, ran, not_found, failed, notes = [], set(), set(), {}, {}
     for panel, proto_value in meta["panels"].items():
         proto = Protocol(proto_value)

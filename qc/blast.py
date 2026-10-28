@@ -256,4 +256,28 @@ def build_db(fasta: str, out_dir=None) -> str:
         lines = (result.stderr or result.stdout or "").strip().splitlines()
         raise ExternalToolError(f"makeblastdb failed: {lines[-1] if lines else result.returncode}",
                                 tool="makeblastdb")
+    with open(src, encoding="utf-8", errors="replace") as f:
+        first = next((line for line in f if line.startswith(">")), ">")
+    Path(str(out) + ".source").write_text(_id_source(first[1:]), encoding="utf-8")
     return str(out)
+
+
+def _id_source(seq_id: str) -> str:
+    """'NCBI_RefSeq' for NM_/XM_/NR_/XR_ IDs, 'Ensembl' for ENS…T IDs, else ''."""
+    import re
+    if re.match(r"[NX][MR]_", seq_id):
+        return "NCBI_RefSeq"
+    return "Ensembl" if re.match(r"ENS[A-Z]*T\d", seq_id) else ""
+
+
+def source_mismatch(db: str, design_source: str) -> str:
+    """A warning when a DB built here holds IDs from another source than the design, else ''."""
+    try:
+        built = open(db + ".source", encoding="utf-8").read().strip()
+    except OSError:
+        return ""  # built elsewhere: unknown, so no warning
+    if built and design_source in ("NCBI_RefSeq", "Ensembl") and built != design_source:
+        return (f"This BLAST database has {built} IDs but the project designs from {design_source}: "
+                "every probe would show off-targets on its own gene. Build the DB from a "
+                f"{design_source} transcript FASTA.")
+    return ""

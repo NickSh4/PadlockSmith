@@ -337,9 +337,13 @@ def _stage_blast_qc(
         log.step_end(step, success=False, summary="cancelled")
         return
     arms = [(arm, all_sequences[c.target.gene_symbol].keys()) for c in candidates for arm in (c.arm5, c.arm3)]
+    log.info(f"BLAST: {len(arms)} arms against {', '.join(kwargs['databases'] or ['refseq_mrna'])}. "
+             "This can take minutes; Cancel takes effect when BLAST finishes.")
     checked = check_arms_specificity(arms, **kwargs)  # one blastn run per database, not per arm
     for i, cand in enumerate(candidates):
-        (pass5, _msgs5, hits5), (pass3, _msgs3, hits3) = checked[2 * i], checked[2 * i + 1]
+        (pass5, msgs5, hits5), (pass3, msgs3, hits3) = checked[2 * i], checked[2 * i + 1]
+        cand.qc_warnings += [f"arm 5′: {m}" for m in msgs5 if m.startswith("Off-target")] \
+            + [f"arm 3′: {m}" for m in msgs3 if m.startswith("Off-target")]
         cand.qc_report.blast_hits_arm5 = hits5
         cand.qc_report.blast_hits_arm3 = hits3
         cand.blast_arm5_pass = pass5

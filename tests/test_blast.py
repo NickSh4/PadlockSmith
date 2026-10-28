@@ -270,3 +270,13 @@ def test_real_blast_finds_binding_site_not_own_sequence(tmp_path):
     db = build_db(str(tmp_path / "tx.fa"), tmp_path / "db")
     passes, msgs, n = check_arm_specificity(arm, "NM_1.1", databases=[db], use_cache=False)
     assert passes is False and n == 1 and "NM_2.1" in msgs[0]
+
+
+def test_source_mismatch_warns_only_for_a_known_other_source(tmp_path):
+    from qc.blast import _id_source, source_mismatch
+    assert _id_source("NM_001101.5 actin") == "NCBI_RefSeq" and _id_source("ENSMUST00000100497.11") == "Ensembl"
+    db = str(tmp_path / "tx")
+    assert source_mismatch(db, "Ensembl") == ""  # no sidecar: built elsewhere, unknown
+    (tmp_path / "tx.source").write_text("NCBI_RefSeq")
+    assert "Ensembl" in source_mismatch(db, "Ensembl")
+    assert source_mismatch(db, "NCBI_RefSeq") == "" and source_mismatch(db, "Local_FASTA") == ""
