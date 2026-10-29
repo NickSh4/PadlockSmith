@@ -804,11 +804,15 @@ def run_variant_pipeline(
                 continue
 
             gene_seqs = all_sequences[v.gene]
-            tid = next(iter(gene_seqs))
-            mrna = gene_seqs[tid]
-
-            mrna_pos, info_msg, ok = map_variant_to_mrna(v, mrna)
-            log.info(f"{v.hgvs}: {info_msg}")
+            # c. numbering differs between isoforms: curated NM_ first, first one whose ref base matches
+            tids = sorted(gene_seqs, key=lambda t: not t.startswith("NM_"))
+            for tid in tids:
+                mrna = gene_seqs[tid]
+                mrna_pos, info_msg, ok = map_variant_to_mrna(v, mrna)
+                if ok:
+                    break
+            log.info(f"{v.hgvs}: {tid}: {info_msg}" if ok else
+                     f"{v.hgvs}: no fetched transcript matches ({len(tids)} tried); last: {info_msg}")
             if not ok:
                 log.warning(f"  Skipping {v.hgvs} — position mapping failed")
                 continue

@@ -270,6 +270,13 @@ class TestRunVariantPipeline:
         res = run_variant_pipeline([self._kras_spec()], _active(), Protocol.KOD)
         assert res.success
 
+    def test_variant_maps_onto_the_transcript_whose_ref_base_matches(self, patch_adapter):
+        # NCBI lists isoforms in no useful order; a short first one must not skip the variant
+        patch_adapter(MockAdapter({"KRAS": {"XM_1": _synthetic_mrna(), "NM_short": "ATGAAA",
+                                            "NM_004985": _synthetic_mrna()}}))
+        res = run_variant_pipeline([self._kras_spec()], _active(), Protocol.KOD)
+        assert res.candidates and {c.target.transcript_id for c in res.candidates} == {"NM_004985"}
+
     def test_variant_gene_retrieval_failure_is_reported(self, patch_adapter):
         patch_adapter(MockAdapter(raises={
             "KRAS": AdapterUnavailable("network down", source="NCBI")}))

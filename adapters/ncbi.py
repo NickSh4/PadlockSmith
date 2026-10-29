@@ -97,7 +97,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
             AdapterUnavailable: network down or Biopython missing.
             AdapterResponseError: NCBI returned an unparseable payload.
         """
-        cache_key = f"gene_{species}_{gene_symbol}"
+        cache_key = f"gene_{species}_{gene_symbol}_all"  # _all: older caches held only 10 isoforms
         cached = self._check_cache(cache_key)
         if cached:
             return cached
@@ -109,7 +109,8 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
 
         try:
             _throttle()
-            with Entrez.esearch(db="nucleotide", term=query, retmax=10) as handle:
+            # retmax: MAP2 has >100 RefSeq mRNAs; fewer leaves isoforms out of the consensus
+            with Entrez.esearch(db="nucleotide", term=query, retmax=500) as handle:
                 result = Entrez.read(handle)
         except urllib.error.HTTPError as e:
             raise _classify_http_error(e, gene_symbol) from e
