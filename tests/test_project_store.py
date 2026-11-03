@@ -74,6 +74,12 @@ def test_project_needs_a_panel():
         store.new_project("Empty", {})
 
 
+def test_mutation_panel_refuses_t4rnl2():
+    with pytest.raises(ValueError, match="needs KOD"):
+        store.new_project("LOH", {"mutation": "T4RNL2"})
+    store.new_project("Expr", {"expression": "KOD"})  # KOD is fine for expression too
+
+
 def test_archive_shows_in_status():
     slug = store.new_project("Old", {"expression": "T4RNL2"})
     store.set_archived(slug, True)

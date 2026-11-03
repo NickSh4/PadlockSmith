@@ -91,7 +91,7 @@ class LocalFastaAdapter(TranscriptAdapter):
 
         if not self._records:
             raise AdapterUnavailable(
-                f"no sequences parsed from {path} — is it valid FASTA?",
+                f"no sequences parsed from {path}. Is it valid FASTA?",
                 source=_SOURCE)
 
         log.info("Loaded %d sequences from %s", len(self._records), path)

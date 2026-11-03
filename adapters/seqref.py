@@ -19,7 +19,7 @@ CACHE_DIR = Path(__file__).parent.parent / ".cache" / "seqref"
 
 _SOURCE = "SeqRef"
 _NOT_IMPLEMENTED = (
-    "SeqRef API is not implemented yet — configure `base_url` and "
+    "SeqRef API is not implemented yet: configure `base_url` and "
     "implement the client, or choose NCBI/Ensembl/Local FASTA instead"
 )
 

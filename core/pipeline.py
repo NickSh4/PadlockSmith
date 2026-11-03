@@ -162,17 +162,17 @@ def fetch_sequences_for_genes(
                 reason += f" (retry after {e.retry_after:.0f}s)"
             out.failed[gene] = reason
             if on_progress:
-                on_progress(f"{gene}: RETRYABLE — {reason}")
+                on_progress(f"{gene}: RETRYABLE, {reason}")
             continue
         except AdapterUnavailable as e:
             out.failed[gene] = str(e)
             if on_progress:
-                on_progress(f"{gene}: RETRYABLE — {e}")
+                on_progress(f"{gene}: RETRYABLE, {e}")
             continue
         except AdapterError as e:
             out.failed[gene] = str(e)
             if on_progress:
-                on_progress(f"{gene}: RETRYABLE — {e}")
+                on_progress(f"{gene}: RETRYABLE, {e}")
             continue
 
         if not records:
@@ -188,7 +188,7 @@ def fetch_sequences_for_genes(
                 seqs[r.transcript_id] = validate_sequence(r.sequence, alphabet="dna")
             except InvalidSequenceError as e:
                 if on_progress:
-                    on_progress(f"Warning: {gene}/{r.transcript_id} skipped — {e}")
+                    on_progress(f"Warning: {gene}/{r.transcript_id} skipped: {e}")
 
         if seqs:
             out.sequences[gene] = seqs
@@ -320,7 +320,7 @@ def _stage_blast_qc(
         return
 
     if not blast_available():
-        log.warning("BLAST requested but blastn not found in PATH — "
+        log.warning("BLAST requested but blastn not found in PATH, so "
                     "specificity is UNKNOWN for all probes")
         log.step_end(step, success=False, summary="BLAST not available")
         return
@@ -455,7 +455,7 @@ def _finalize(log: PipelineLogger, result: PipelineResult) -> PipelineResult:
     if result.genes_failed:
         log.warning(
             f"{len(result.genes_failed)} gene(s) failed retrieval and are "
-            f"absent from this panel — re-run them before ordering.")
+            f"absent from this panel. Re-run them before ordering.")
     result.success = True
     result.log_messages = log.messages
     result.log_file = log.log_file
@@ -759,6 +759,8 @@ def run_variant_pipeline(
     Returns:
         PipelineResult with allele-specific candidates.
     """
+    if protocol == Protocol.T4RNL2:  # also stops panels saved before this rule from re-running
+        raise ValueError("T4RNL2 can't detect mutations: it ligates across a mismatched rN. Use KOD.")
     result = PipelineResult()
     total_steps = 5
     log = PipelineLogger(log_dir=log_dir, on_message=on_progress)
@@ -798,7 +800,7 @@ def run_variant_pipeline(
             if v.gene not in result.genes_found:
                 if v.gene in result.genes_failed:
                     log.warning(f"{v.hgvs}: gene retrieval FAILED "
-                                f"({result.genes_failed[v.gene]}) — skipping")
+                                f"({result.genes_failed[v.gene]}), skipping")
                 else:
                     log.warning(f"{v.hgvs}: gene not found, skipping")
                 continue
@@ -814,7 +816,7 @@ def run_variant_pipeline(
             log.info(f"{v.hgvs}: {tid}: {info_msg}" if ok else
                      f"{v.hgvs}: no fetched transcript matches ({len(tids)} tried); last: {info_msg}")
             if not ok:
-                log.warning(f"  Skipping {v.hgvs} — position mapping failed")
+                log.warning(f"  Skipping {v.hgvs}: position mapping failed")
                 continue
 
             probes = design_variant_probes(

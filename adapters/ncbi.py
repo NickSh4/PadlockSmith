@@ -54,7 +54,7 @@ def _classify_http_error(e: urllib.error.HTTPError, identifier: str):
         )
     if e.code in (401, 403):
         return AdapterUnavailable(
-            f"access denied (HTTP {e.code}) — check your Entrez email/API key",
+            f"access denied (HTTP {e.code}): check your Entrez email/API key",
             source=_SOURCE, identifier=identifier,
         )
     if e.code >= 500:
@@ -79,7 +79,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
             from Bio import Entrez, SeqIO
         except ImportError as e:
             raise AdapterUnavailable(
-                "Biopython is not installed — run `pip install biopython`",
+                "Biopython is not installed: run `pip install biopython`",
                 source=_SOURCE,
             ) from e
         Entrez.email = self.email

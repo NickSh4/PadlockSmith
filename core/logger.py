@@ -160,7 +160,7 @@ class PipelineLogger:
         status = "done" if success else "FAILED"
         msg = f"  {icon} Step {step_num} {status} ({_fmt_time(elapsed)})"
         if summary:
-            msg += f" — {summary}"
+            msg += f": {summary}"
         self._emit(msg)
 
     # ── Message levels ──────────────────────────────────────

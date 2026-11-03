@@ -190,7 +190,7 @@ def check_arms_specificity(
             # Could not determine specificity against this database.
             log.warning("BLAST failed on db=%s: %s", db, e)
             for r in results:
-                r[1].append(f"BLAST FAILED on {db}: {e} — specificity UNKNOWN")
+                r[1].append(f"BLAST FAILED on {db}: {e}; specificity UNKNOWN")
                 r[0] = None
             continue
         for (arm, _), ids, r in zip(arms, own, results):

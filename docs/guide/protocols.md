@@ -42,7 +42,7 @@ T4 RNA Ligase 2 protocol for RNA-templated ligation.
 
 **Junction logic:** Identical to KOD — purine preference at the -1 position.
 
-**Discriminatory ribonucleotide:** Single rN at the 3' end, same as KOD. The design logic is identical; the only difference from KOD is the ligase enzyme used in the wet-lab experiment.
+**Discriminatory ribonucleotide:** Single rN at the 3' end, same as KOD. T4RNL2 ligates across a mismatched rN, so it is for expression panels only; use KOD to detect mutations.
 
 **When to use:** When your experimental protocol uses T4 RNA Ligase 2 instead of KOD polymerase. The probe design is identical, but selecting the correct protocol ensures the output metadata and preset defaults match your workflow.
 

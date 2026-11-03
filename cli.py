@@ -495,7 +495,7 @@ def batch_subcommand(args) -> int:
 def main():
     """Parse CLI arguments and dispatch to appropriate subcommand."""
     parser = argparse.ArgumentParser(
-        description="Padlock Probe Designer v1.0 — CLI interface for headless/batch probe design",
+        description="Padlock Probe Designer v1.0: CLI interface for headless/batch probe design",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -608,7 +608,7 @@ Examples:
     )
     variant_parser.add_argument(
         "--protocol",
-        choices=["KOD", "T4RNL2", "SCRINSHOT"],
+        choices=["KOD", "SCRINSHOT"],  # T4RNL2 ligates across a mismatch
         default="KOD",
         help="Ligation protocol (default: KOD)",
     )

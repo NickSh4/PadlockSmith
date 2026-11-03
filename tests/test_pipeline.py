@@ -270,6 +270,10 @@ class TestRunVariantPipeline:
         res = run_variant_pipeline([self._kras_spec()], _active(), Protocol.KOD)
         assert res.success
 
+    def test_t4rnl2_cannot_design_mutation_probes(self):
+        with pytest.raises(ValueError, match="can't detect mutations"):
+            run_variant_pipeline([self._kras_spec()], _active(), Protocol.T4RNL2)
+
     def test_variant_maps_onto_the_transcript_whose_ref_base_matches(self, patch_adapter):
         # NCBI lists isoforms in no useful order; a short first one must not skip the variant
         patch_adapter(MockAdapter({"KRAS": {"XM_1": _synthetic_mrna(), "NM_short": "ATGAAA",

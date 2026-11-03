@@ -10,13 +10,13 @@ from .layout import page_shell, title, label, primary
 
 PROTOCOLS = {
     "KOD": ("KOD ligase", "cDNA-HybISS · allele-specific rN"),
-    "T4RNL2": ("T4 RNA ligase 2", "dRNA-HybISS · chimeric rN, ~3× KOD efficiency"),
+    "T4RNL2": ("T4 RNA ligase 2", "dRNA-HybISS · single 3′ rN"),
     "SCRINSHOT": ("SplintR / PBCV-1", "SCRINSHOT · DNA probes, no rN"),
 }
-# KOD is the discriminating ligase; SCRINSHOT has no rN, so it cannot tell alleles or species apart.
+# Only KOD discriminates at the ligation site: T4RNL2 ligates across a mismatch, SCRINSHOT has no rN.
 PANELS = {
-    "expression": ("Expression panel", "which cells express these genes", ["T4RNL2", "SCRINSHOT"]),
-    "mutation": ("Mutation panel", "which cells carry these alleles", ["KOD", "T4RNL2"]),
+    "expression": ("Expression panel", "which cells express these genes", ["T4RNL2", "KOD", "SCRINSHOT"]),
+    "mutation": ("Mutation panel", "which cells carry these alleles", ["KOD"]),
     "genotyping": ("Genotyping panel", "which species each cell comes from", ["KOD"]),
 }
 SOURCES = {"NCBI_RefSeq": "NCBI RefSeq (internet)", "Ensembl": "Ensembl (internet)",
@@ -32,7 +32,7 @@ def render():
         name = ui.input(placeholder="Cortex layer markers").props("outlined dense").style("width: 420px")
 
         for panel, (heading, hint, protos) in PANELS.items():
-            label(f"{heading} — {hint}")
+            label(f"{heading}: {hint}")
             cards = {}
             with ui.row().style("gap: 8px"):
                 for proto in protos:

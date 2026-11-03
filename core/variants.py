@@ -2,7 +2,7 @@
 
 Supports HGVS coding DNA notation (c.35G>A) and structured input.
 For KOD protocol, the variant base sits at the junction gap (rN position).
-For T4RNL2, the variant is at the chimeric rN position.
+T4RNL2 cannot discriminate alleles (it ligates across a mismatch); variant design uses KOD.
 For SCRINSHOT, the variant is at the arm terminal base.
 """
 from __future__ import annotations

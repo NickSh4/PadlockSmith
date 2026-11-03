@@ -80,7 +80,7 @@ Variant-specific probes include additional columns:
 
 **Allele specificity depends on the rN.** The discriminatory power comes from the single ribonucleotide mismatch at the ligation site. This works well for substitutions (SNVs) but is not designed for insertions or deletions.
 
-**Choose your protocol carefully.** Both KOD and T4RNL2 support variant discrimination (they both use an rN). SCRINSHOT does not — it has no discriminatory ribonucleotide, so it cannot distinguish alleles at the junction.
+**Choose your protocol carefully.** Only KOD supports variant discrimination. T4RNL2 also carries one 3' rN but ligates across a mismatch, so it cannot tell alleles apart. SCRINSHOT has no discriminatory ribonucleotide.
 
 **Supported variant types:**
 

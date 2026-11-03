@@ -95,6 +95,8 @@ def new_project(name: str, panels: dict[str, str], species: str = "Homo sapiens"
             raise ValueError("A genotyping panel needs two different species")
         if panels["genotyping"] != "KOD":
             raise ValueError("Genotyping needs KOD: only its rN discriminates at the ligation site")
+    if panels.get("mutation", "KOD") != "KOD":
+        raise ValueError("A mutation panel needs KOD: only its rN discriminates at the ligation site")
     slug = _slug(name)
     (root() / slug / "exports").mkdir(parents=True)
     meta = {

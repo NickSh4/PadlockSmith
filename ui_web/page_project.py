@@ -190,16 +190,16 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
                          "group": f"{c.target.gene_symbol} · {c.target.transcript_id} · {what}"})
             last = key
         counter[c.target.gene_symbol] = counter.get(c.target.gene_symbol, 0) + 1
-        lbar = "—" if "N" in c.lbar_seq.upper() else (c.lbar_seq[:8] + "…")
+        lbar = "not set" if "N" in c.lbar_seq.upper() else (c.lbar_seq[:8] + "…")
         state_icon = {"locked": "🔒 Locked", "removed": "Removed", "designed": "Designed"}[p["state"]]
         rows.append({"id": p["id"], "state_raw": p["state"],
                      "name": c.lbar_id if p["panel"] == "mutation"
                      else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}" if p["panel"] == "genotyping"
                      else f"{c.target.gene_symbol}-{counter[c.target.gene_symbol]:02d}",
                      "pos": c.junction_pos, "arms": f"{c.arm3[:10]}… · {c.arm5[:10]}…",
-                     "rn": c.rn_bases or "—", "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
+                     "rn": c.rn_bases or "none", "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
                      "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}", "qc": _qc(c), "lbar": lbar,
-                     "blast": {None: "—", True: "pass"}.get(c.qc_report.blast_pass,
+                     "blast": {None: "not run", True: "pass"}.get(c.qc_report.blast_pass,
                               f"{c.qc_report.blast_hits_arm3 + c.qc_report.blast_hits_arm5} off-target"),
                      "state": state_icon, "issues": "; ".join(c.qc_errors + c.qc_warnings),
                      "idt": c.idt_notation, "errors": c.qc_errors, "warnings": c.qc_warnings})
@@ -275,7 +275,7 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
     for g in genes:
         lv = levels.get(g, {})
         flag = lv.get("flag", "")
-        level = ("—" if lv.get("ntpm") is None else f'{lv["ntpm"]:,.0f}') if lv else ""
+        level = ("no data" if lv.get("ntpm") is None else f'{lv["ntpm"]:,.0f}') if lv else ""
         level_html = level + (f' <span class="pl-badge {"amber" if flag == "very high" else ""}">{flag}</span>'
                               if flag else "")
         cells = ", ".join(f"{c} {v:,.0f}" for c, v in lv.get("top_cells", []))
