@@ -50,3 +50,11 @@ def test_markers_use_hpa_enriched_rule():
 def test_lists():
     assert expression.tissues() == ["brain", "liver"]
     assert expression.cell_types() == ["hepatocytes", "inhibitory neurons"]
+
+
+def test_cell_groups_place_each_type_once_and_keep_strays():
+    groups = expression.cell_groups(expression.cell_types())
+    assert groups == [("Liver & pancreas", "sym_o_glucose", ["hepatocytes"]),
+                      ("Other", "sym_o_category", ["inhibitory neurons"])]  # unknown names aren't dropped
+    members = [t for _, _, m in expression.CELL_GROUPS for t in m]
+    assert len(members) == len(set(members)) == 154  # HPA v24 single-cell types, one tile each

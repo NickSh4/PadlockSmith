@@ -63,6 +63,75 @@ def cell_types() -> list[str]:
     return sorted({c for v in table("cell").values() for c in v})
 
 
+# Picker groups: (label, Material Symbols icon, HPA cell types). Hand-made from HPA's 154 names;
+# anything HPA adds later lands in "Other" until it is placed here.
+CELL_GROUPS = [
+    ("Brain & nerve", "sym_o_neurology", [
+        "astrocytes", "bergmann glia", "brain excitatory neurons", "brain inhibitory neurons",
+        "choroid plexus epithelial cells", "ependymal cells", "microglia", "oligodendrocyte progenitor cells",
+        "oligodendrocytes", "other brain neurons", "schwann cells"]),
+    ("Eye", "sym_o_ophthalmology", [
+        "cone photoreceptor cells", "conjunctival goblet cells", "lacrimal acinar cells", "müller glia",
+        "ocular epithelial cells", "retinal amacrine cells", "retinal bipolar cells", "retinal ganglion cells",
+        "retinal horizontal cells", "retinal pigment epithelial cells", "rod photoreceptor cells"]),
+    ("Blood & immune", "sym_o_immunology", [
+        "b-cells", "cdc", "erythrocyte progenitors", "erythrocytes", "hematopoietic stem cells", "hofbauer cells",
+        "innate lymphoid cells", "kupffer cells", "macrophages", "mast cells", "medullary thymic epithelial cells",
+        "megakaryocyte progenitors", "megakaryocyte-erythroid progenitors", "megakaryocytes",
+        "monocyte progenitors", "monocytes", "neutrophil progenitors", "neutrophils", "nk-cells", "pdcs",
+        "plasma cells", "platelets", "t-cells", "thymic myoid cells", "thymocytes"]),
+    ("Heart & vessels", "sym_o_cardiology", [
+        "cardiomyocytes", "epicardial cells", "lymphatic endothelial cells", "pericytes",
+        "smooth muscle cells", "vascular endothelial cells", "vascular smooth muscle cells"]),
+    ("Muscle & stroma", "sym_o_rheumatology", [
+        "adipocytes", "fibro-adipogenic progenitors", "fibroblasts", "mesothelial cells", "myonuclei",
+        "myosatellite cells"]),
+    ("Skin", "sym_o_dermatology", ["basal keratinocytes", "melanocytes", "suprabasal keratinocytes"]),
+    ("Lung & airway", "sym_o_pulmonology", [
+        "alveolar cells type 1", "alveolar cells type 2", "respiratory basal cells", "respiratory ciliated cells",
+        "respiratory deuterosomal cells", "respiratory ionocytes", "respiratory secretory cells",
+        "submucosal glandular cells", "transitional alveolar cells"]),
+    ("Mouth & gut", "sym_o_gastroenterology", [
+        "colonocytes", "enteric stem cells", "enteric transient amplifying cells", "enterocytes",
+        "esophageal apical cells", "esophageal basal cells", "esophageal suprabasal cells", "foveolar cells",
+        "gastric chief cells", "gastric progenitor cells", "goblet cells", "mucous neck cells",
+        "neuroendocrine cells", "paneth cells", "parietal cells", "salivary acinar cells", "salivary basal cells",
+        "salivary duct cells", "salivary ionocytes", "salivary myoepithelial cells", "tuft cells"]),
+    ("Liver & pancreas", "sym_o_glucose", [
+        "cholangiocytes", "hepatic stellate cells", "hepatocytes", "pancreatic acinar cells",
+        "pancreatic duct cells", "pancreatic islet cells"]),
+    ("Kidney & bladder", "sym_o_nephrology", [
+        "distal convoluted tubule cells", "loop of henle epithelial cells", "papillary tip epithelial cells",
+        "podocytes", "proximal tubule cells", "renal collecting duct intercalated cells",
+        "renal collecting duct principal cells", "renal connecting tubule cells", "urothelial cells"]),
+    ("Hormone glands", "sym_o_endocrinology", [
+        "adrenal cortex cells", "adrenal medulla cells", "corticotrophs", "gonadotrophs", "lactotrophs",
+        "pituicytes/fscs", "pituitary stem cells", "somatotrophs", "thyrotrophs"]),
+    ("Female & placenta", "sym_o_gynecology", [
+        "breast hormone-responsive cells", "breast lactating cells", "breast myoepithelial cells",
+        "breast secretory cells", "cytotrophoblasts", "decidual stromal cells", "endometrial ciliated cells",
+        "endometrial glandular cells", "endometrial luminal cells", "endometrial secretory cells",
+        "endometrial stromal cells", "extravillous trophoblasts", "fallopian secretory cells",
+        "fallopian tube ciliated cells", "granulosa cells", "migrating cytotrophoblasts", "oocytes",
+        "ovarian stromal cells", "syncytiotrophoblasts"]),
+    ("Male", "sym_o_urology", [
+        "basal prostatic cells", "differentiating spermatogonia", "early primary spermatocytes", "early spermatids",
+        "epididymal basal cells", "epididymal clear cells", "epididymal efferent duct absorptive cells",
+        "epididymal efferent duct ciliated cells", "epididymal principal cells", "late primary spermatocytes",
+        "late spermatids", "leydig cells", "peritubular myoid cells", "prostatic club cells",
+        "prostatic glandular cells", "prostatic hillock cells", "sertoli cells", "undifferentiated spermatogonia"]),
+]
+
+
+def cell_groups(types: list[str]) -> list[tuple[str, str, list[str]]]:
+    """CELL_GROUPS limited to `types`, plus an "Other" group for any type not placed."""
+    have = set(types)
+    out = [(name, icon, [t for t in members if t in have]) for name, icon, members in CELL_GROUPS]
+    placed = {t for _, _, members in CELL_GROUPS for t in members}
+    rest = [t for t in types if t not in placed]
+    return [g for g in out if g[2]] + ([("Other", "sym_o_category", rest)] if rest else [])
+
+
 def flag(ntpm: float | None) -> str:
     if ntpm is None:
         return "no data"

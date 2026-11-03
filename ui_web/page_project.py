@@ -462,42 +462,99 @@ def _history_tab(slug: str) -> None:
 
 def _markers_dialog(slug: str, box) -> None:
     """Pick cell types; tick HPA 'cell type enriched' genes to append to the gene list."""
-    with ui.dialog() as dlg, ui.card().style("min-width: 520px; max-width: 640px"):
+    with ui.dialog() as dlg, ui.card().style("min-width: 560px; max-width: 720px"):
         ui.label("Add markers from cell types").style("font-weight: 500")
         hint = ui.label("Loading Human Protein Atlas cell types…").classes("pl-meta")
-        pick = ui.select([], label="Cell type", multiple=True, with_input=True).props("outlined dense use-chips") \
-            .classes("w-full")
-        pick.set_visibility(False)
-        listing = ui.column().classes("w-full").style("gap: 0; max-height: 360px; overflow: auto")
+        search = ui.input(placeholder="Search all cell types").props("outlined dense clearable").classes("w-full")
+        search.set_visibility(False)
+        tiles = ui.element("div").classes("w-full") \
+            .style("display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px")
+        types_box = ui.row().classes("w-full").style("gap: 4px")
+        picked_box = ui.row().classes("w-full").style("gap: 4px")
+        listing = ui.column().classes("w-full").style("gap: 0; max-height: 300px; overflow: auto")
         with ui.row().classes("w-full justify-end"):
             secondary("Cancel", on_click=dlg.close)
             add = primary("Add selected")
     ticks: dict[str, tuple] = {}
+    chosen: list[str] = []
+    state: dict = {"groups": [], "open": None}
 
     async def load():
         try:
-            options = await run.io_bound(expression.cell_types)
+            types = await run.io_bound(expression.cell_types)
         except Exception as e:  # noqa: BLE001 — e.g. offline on first use
             hint.set_text(f"Couldn't load HPA tables: {e}")
             return
-        pick.set_options(options)
-        pick.set_visibility(True)
-        hint.set_text("Genes at least 4× higher in the cell type than in any other (HPA 'cell type enriched'), "
-                      "highest first. Human data, matched by gene symbol.")
+        state["groups"] = expression.cell_groups(types)
+        search.set_visibility(True)
+        hint.set_text("Pick a tissue, then cell types. Genes at least 4× higher in the cell type than in any other "
+                      "(HPA 'cell type enriched'), highest first. Human data, matched by gene symbol.")
+        draw()
 
-    async def show(_e=None):
+    def draw():
+        tiles.clear()
+        with tiles:
+            for name, icon, members in state["groups"]:
+                n = sum(t in chosen for t in members)
+                active = name == state["open"] and not search.value
+                tile = ui.column().classes("items-center cursor-pointer").style(
+                    "gap: 2px; padding: 8px 4px; border-radius: 8px; text-align: center; "
+                    f"border: 1px solid {'var(--pl-link)' if active else 'var(--pl-line-strong)'}; "
+                    f"background: {'var(--pl-blue-bg)' if active else 'transparent'}")
+                tile.on("click", lambda name=name: open_group(name))
+                with tile:
+                    ui.icon(icon, size="28px").style("color: var(--pl-text-2)")
+                    ui.label(name).style("font-size: 12px; font-weight: 500; line-height: 1.2")
+                    ui.label(f"{n} picked" if n else f"{len(members)} types").classes("pl-meta") \
+                        .style(f"font-size: 11px; {'color: var(--pl-link)' if n else ''}")
+        types_box.clear()
+        q = (search.value or "").strip().lower()
+        shown = sorted({t for _, _, m in state["groups"] for t in m if q in t}) if q else \
+            next((m for name, _, m in state["groups"] if name == state["open"]), [])
+        with types_box:
+            if q and not shown:
+                ui.label("No cell type matches.").classes("pl-meta")
+            for t in shown:
+                ui.chip(t, selectable=True, selected=t in chosen, color="primary",
+                        on_selection_change=lambda e, t=t: toggle(t, e.value)).props("dense outline")
+        picked_box.clear()
+        with picked_box:
+            if chosen:
+                ui.label("Picked:").classes("pl-meta")
+            for t in chosen:
+                ui.chip(t, removable=True, color="primary", text_color="white",
+                        on_value_change=lambda _e, t=t: toggle(t, False)).props("dense")
+
+    def open_group(name: str):
+        state["open"] = None if state["open"] == name else name
+        search.value = ""  # draws via on_value_change
+        draw()
+
+    async def toggle(t: str, on: bool):
+        if on and t not in chosen:
+            chosen.append(t)
+        elif not on and t in chosen:
+            chosen.remove(t)
+        draw()
+        await show()
+
+    async def show():
+        kept = {g for g, (cb, _) in ticks.items() if cb.value}  # picking another cell type keeps earlier ticks
+        # every lookup before any drawing: two quick picks then can't interleave and duplicate a section
+        found_by = {ct: await run.io_bound(expression.markers, ct, 15) for ct in list(chosen)}
+        if list(found_by) != chosen:  # picks changed while looking up; the newer call draws
+            return
         listing.clear()
         ticks.clear()
         have = {g.strip().upper() for g in (box.value or "").splitlines()}
-        for ct in pick.value or []:
-            found = await run.io_bound(expression.markers, ct, 15)
+        for ct, found in found_by.items():
             with listing:
                 ui.html(f'<div class="pl-label">{escape(ct)} · {len(found)} enriched</div>')
                 for h in found:
                     already = h["gene"] in have
                     fold = f' · {h["fold"]:g}×' if h["fold"] else ""
                     cb = ui.checkbox(f'{h["gene"]}  {h["ncpm"]:,.0f} nCPM{fold}' + (" · in list" if already else ""),
-                                     value=False).props("dense")
+                                     value=h["gene"] in kept and not already).props("dense")
                     cb.set_enabled(not already)
                     ticks[h["gene"]] = (cb, ct)
 
@@ -515,7 +572,7 @@ def _markers_dialog(slug: str, box) -> None:
         ui.notify(f"Added {len(chosen)} gene(s). Save or run to keep them.")
         dlg.close()
 
-    pick.on_value_change(show)
+    search.on_value_change(lambda _e: draw())
     add.on_click(add_selected)
     dlg.open()
     ui.timer(0.1, load, once=True)
