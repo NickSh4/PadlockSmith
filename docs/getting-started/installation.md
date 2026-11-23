@@ -9,6 +9,28 @@
 - (Optional) BLAST+ command-line tools for off-target checking
 - (Optional) Bowtie2 for genome-wide alignment QC
 
+## Environment Variables
+
+Both are optional, and both affect how fast transcript fetching runs.
+
+| Variable | Effect |
+|---|---|
+| `NCBI_EMAIL` | Contact address sent with every E-utilities request. NCBI asks for a real one and may block anonymous heavy use. Defaults to `user@example.com`. |
+| `NCBI_API_KEY` | Raises NCBI's rate limit from ~3 requests/second to ~10, and the adapter paces itself accordingly. |
+
+The key is worth setting for anything beyond a handful of genes. A cold 100-gene
+fetch makes two requests per gene, so at 3/s it spends roughly 68 seconds purely
+waiting on the rate limit; at 10/s that falls to about 22. Keys are free from your
+[NCBI account settings](https://www.ncbi.nlm.nih.gov/account/settings/); see
+[New API Keys for the E-utilities](https://ncbiinsights.ncbi.nlm.nih.gov/2017/11/02/new-api-keys-for-the-e-utilities).
+
+```bash
+export NCBI_EMAIL="you@institution.edu"
+export NCBI_API_KEY="your-key-here"
+```
+
+Without a key the run logs one line at startup saying so, with the figures above.
+
 ## Install from Source
 
 ```bash

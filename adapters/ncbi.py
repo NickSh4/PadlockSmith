@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import logging
+import threading
 import time
 import urllib.error
 from dataclasses import asdict
@@ -22,21 +23,30 @@ from core.errors import (
 log = logging.getLogger(__name__)
 CACHE_DIR = Path(__file__).parent.parent / ".cache" / "ncbi"
 
-# NCBI policy: max 3 requests/second without an API key.
+# NCBI policy: max 3 requests/second without an API key, 10 with one.
 _ENTREZ_TIMEOUT = 30      # seconds, applied to every Entrez socket call
-_MIN_REQUEST_INTERVAL = 0.34   # ~3 req/s
+_MIN_REQUEST_INTERVAL = 0.34       # ~3 req/s, anonymous
+_KEYED_REQUEST_INTERVAL = 0.11     # ~10 req/s, with NCBI_API_KEY
 
 _SOURCE = "NCBI"
 _last_request_at: float = 0.0
+# Held across the sleep, so concurrent callers queue instead of each reading the same
+# _last_request_at and all deciding they may fire: two web-UI tabs, or a second press of
+# Fetch, share this process. Unlocked, two threads reach ~6 req/s and four ~12.
+_throttle_lock = threading.Lock()
+_key_notice_logged = False
 
 
-def _throttle() -> None:
-    """Sleep just enough to stay under NCBI's 3 requests/second policy."""
+def _throttle(min_interval: float = _MIN_REQUEST_INTERVAL) -> None:
+    """Sleep just enough to stay under NCBI's requests/second policy."""
     global _last_request_at
-    elapsed = time.monotonic() - _last_request_at
-    if elapsed < _MIN_REQUEST_INTERVAL:
-        time.sleep(_MIN_REQUEST_INTERVAL - elapsed)
-    _last_request_at = time.monotonic()
+    with _throttle_lock:
+        elapsed = time.monotonic() - _last_request_at
+        if elapsed < min_interval:
+            time.sleep(min_interval - elapsed)
+        # Inside the lock: outside it both threads stamp the same instant and the next
+        # pair again decides in parallel that it may fire.
+        _last_request_at = time.monotonic()
 
 
 def _classify_http_error(e: urllib.error.HTTPError, identifier: str):
@@ -68,9 +78,22 @@ def _classify_http_error(e: urllib.error.HTTPError, identifier: str):
 
 class NCBIRefSeqAdapter(TranscriptAdapter):
     def __init__(self, email: str | None = None, api_key: str | None = None):
+        global _key_notice_logged
         # NCBI asks for a real contact address and may block anonymous heavy use.
         self.email = email or os.environ.get("NCBI_EMAIL", "user@example.com")
-        self.api_key = api_key
+        # From the environment like NCBI_EMAIL: core/pipeline.py builds this adapter with
+        # no arguments, so a constructor-only key could never be supplied in practice.
+        self.api_key = api_key or os.environ.get("NCBI_API_KEY", "")
+        self.min_interval = (
+            _KEYED_REQUEST_INTERVAL if self.api_key else _MIN_REQUEST_INTERVAL
+        )
+        if not self.api_key and not _key_notice_logged:
+            _key_notice_logged = True
+            log.info(
+                "No NCBI_API_KEY set: limited to ~3 requests/second. A free key raises "
+                "that to ~10, which cuts a cold 100-gene fetch from roughly 68 s of "
+                "rate-limit waiting to 22 s. See docs/getting-started/installation.md."
+            )
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     def _entrez(self):
@@ -108,7 +131,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
                  f"AND RefSeq[Filter] AND mRNA[Filter]")
 
         try:
-            _throttle()
+            _throttle(self.min_interval)
             # retmax: MAP2 has >100 RefSeq mRNAs; fewer leaves isoforms out of the consensus
             with Entrez.esearch(db="nucleotide", term=query, retmax=500) as handle:
                 result = Entrez.read(handle)
@@ -130,7 +153,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
                 f"no RefSeq mRNA in {species}", source=_SOURCE, identifier=gene_symbol)
 
         try:
-            _throttle()
+            _throttle(self.min_interval)
             records = []
             with Entrez.efetch(db="nucleotide", id=ids,
                                rettype="fasta", retmode="text") as handle:
@@ -175,7 +198,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
 
         Entrez, SeqIO = self._entrez()
         try:
-            _throttle()
+            _throttle(self.min_interval)
             with Entrez.efetch(db="nucleotide", id=transcript_id,
                                rettype="fasta", retmode="text") as handle:
                 rec = next(SeqIO.parse(handle, "fasta"))
