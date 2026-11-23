@@ -97,15 +97,25 @@ def run_blast_many(
         query_file = f.name
 
     try:
+        # -max_target_seqs 50 truncated the off-target count: measured against RefSeq
+        # RNA, an AT-rich 20-mer reported 195 hits at 50, 1763 at 500 and 8071 at 5000
+        # (saturating there), so a thoroughly non-specific arm looked mildly suspect
+        # instead of disqualifying. A well-behaved arm reports 29 at every setting, so
+        # the extra work is paid only by arms that should fail.
+        # blastn-short and -dust no are the right task and filtering for a 15-25 nt
+        # query and add a further ~5%; -evalue 100 because blastn-short gives short
+        # alignments higher E-values, and the identity/length filter below is the real
+        # gate, not the E-value.
         cmd = [
             "blastn",
+            "-task", "blastn-short",
             "-query", query_file,
             "-db", db,
             "-outfmt", "6 qseqid sseqid pident length mismatch evalue sstrand",
             "-strand", "minus",
-            "-evalue", "10",
-            "-word_size", "11",
-            "-max_target_seqs", "50",
+            "-dust", "no",
+            "-evalue", "100",
+            "-max_target_seqs", "5000",
         ]
         if remote:
             cmd.append("-remote")

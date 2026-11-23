@@ -45,7 +45,10 @@ def check_hairpin(seq: str, threshold: float = -5.0) -> tuple[bool, float, str]:
     Returns (pass, dG, message).
     """
     dg = estimate_hairpin_dg(seq)
-    if dg < threshold:
+    # Inclusive: -1.5 * stem + 4.0 lands bit-exactly on -5.0 for a 6-bp stem, which is
+    # the default threshold, so a strict < let every 6-bp hairpin through. Reachable dG
+    # values are 0.0, -0.5, -2.0, -3.5, -5.0, -6.5..., so ties are the norm here.
+    if dg <= threshold:
         return False, dg, f"Hairpin ΔG={dg:.1f} kcal/mol (threshold {threshold})"
     return True, dg, f"Hairpin OK (ΔG={dg:.1f} kcal/mol)"
 

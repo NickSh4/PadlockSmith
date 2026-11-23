@@ -117,3 +117,18 @@ class TestCheckTargetStructure:
         passed2, _ = check_target_structure(seq, threshold=-5.0)
         assert passed1 is True, "Should pass with lenient threshold"
         # Strict may pass or fail depending on actual structure
+
+
+def test_hairpin_at_the_threshold_fails():
+    """estimate_hairpin_dg returns -1.5 * stem + 4.0, which is bit-exactly -5.0 for a
+    6-bp stem — the default threshold — so a strict < let every 6-bp hairpin pass QC.
+    Reachable dG values are 0.0, -0.5, -2.0, -3.5, -5.0, -6.5..., so ties are the norm
+    rather than a corner case."""
+    from qc.structure import check_hairpin, estimate_hairpin_dg
+
+    seq = "ATGGGCTAAAAGCCCAGAGC"  # 6-bp stem GGGCT / AGCCC
+    assert estimate_hairpin_dg(seq) == -5.0
+    passed, dg, _msg = check_hairpin(seq, threshold=-5.0)
+    assert passed is False, f"dG {dg} at the threshold must not pass"
+    # One step milder must still pass, so the boundary moved by exactly one stem length.
+    assert check_hairpin(seq, threshold=-6.5)[0] is True
