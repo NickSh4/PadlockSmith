@@ -209,6 +209,11 @@ def apply_barcodes(slug: str) -> int:
             c.lbar_seq = seq
             c.full_sequence = strategy.assemble_probe(c, r)
             c.idt_notation = strategy.assemble_idt(c, r)
+            # A real barcode need not be the length of the NNNN placeholder it replaces,
+            # so the recorded length goes stale here. csv_export, tools/padlock_qc.py and
+            # page_qc all read total_length, and QC compares it against
+            # total_probe_length_min/max — measured 81 recorded against a real 89.
+            c.total_length = len(c.full_sequence) + (1 if c.rn_bases else 0)
             n += 1
     if n:
         save_probes(slug, probes)

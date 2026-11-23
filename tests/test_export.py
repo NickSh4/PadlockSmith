@@ -14,7 +14,17 @@ from export.csv_export import export_csv, export_tsv, COLUMNS
 from export.idt_export import export_idt_order
 
 
-def _make_test_candidate(protocol=Protocol.KOD, gene="KRAS"):
+# One barcode per gene: the IDT export refuses two probes that share one, because
+# their signals could not be told apart after synthesis.
+_GENE_BARCODES = {
+    "KRAS": "CCCCCCCCCCCC",
+    "TP53": "AAAACCCCGGGG",
+    "EGFR": "TTTTCCCCGGGG",
+    "BRCA1": "GGGGCCCCAAAA",
+}
+
+
+def _make_test_candidate(protocol=Protocol.KOD, gene="KRAS", lbar_seq=None):
     """Create a test ProbeCandidate."""
     target = ProbeTarget(
         gene_symbol=gene,
@@ -34,7 +44,7 @@ def _make_test_candidate(protocol=Protocol.KOD, gene="KRAS"):
         junction_pos=20,
         junction_shift=0,
         lbar_id="LBar1",
-        lbar_seq="CCCCCCCCCCCC",
+        lbar_seq=lbar_seq or _GENE_BARCODES.get(gene, "CCCCCCCCCCCC"),
         anchor_name="Anchor1",
         anchor_seq="AGATCTGACTGA",
         rn_bases="rA" if protocol != Protocol.SCRINSHOT else "",

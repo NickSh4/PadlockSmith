@@ -1,7 +1,13 @@
 """Order-ready plates: well layout, pooling sheet, and a cost estimate from your own prices.
 
-Plates fill column-wise (A1, B1 … H1, A2), IDT's default. Sequences use IDT notation without
-spaces (/5Phos/…rG). Prices are never assumed: the estimate uses the unit prices you enter.
+Plates fill column-wise (A1, B1 … H1, A2). Sequences use IDT notation without spaces
+(/5Phos/…rG). Prices are never assumed: the estimate uses the unit prices you enter.
+
+On the fill order: the sheet states a well per probe, so IDT fills what it says either
+way. It only matters for a downstream step that assumes an order instead of reading the
+sheet — a pipetting or OT2 protocol. Worth knowing that the insituLOH_v2 sheet that
+shipped was filled row-wise (A1, A2, A3), so confirm which your protocols expect before
+trusting this one.
 """
 from __future__ import annotations
 
@@ -24,6 +30,9 @@ SCALES = {
                                              "RNase-Free HPLC Purification", "IE-HPLC Purification"]),
     "1 umole DNA Plate Oligo": ((5, 100), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
                                            "RNase-Free HPLC Purification", "IE-HPLC Purification"]),
+    # None = no length check. These are the scales a padlock with an rN actually needs,
+    # so they are also the ones that go unvalidated — fill in the real ranges from your
+    # copy of IDT's form rather than leaving the gap silent.
     "100 nmole RNA Plate Oligo": (None, ["Standard Desalting", "RNase-Free HPLC Purification"]),
     "250 nmole RNA Plate Oligo": (None, ["Standard Desalting", "RNase-Free HPLC Purification"]),
     "1 umole RNA Plate Oligo": (None, ["Standard Desalting", "RNase-Free HPLC Purification"]),
