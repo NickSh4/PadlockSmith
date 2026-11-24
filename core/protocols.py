@@ -8,12 +8,19 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 
 from core.sequence import (
-    is_purine,
     max_homopolymer,
     mRNA_base_to_rN,
 )
 from core.tm import arm_tm
 from data.models import ANCHORS, ProbeCandidate, ProbeTarget, Protocol, RestraintsProfile
+
+# An rN probe ligates the rN to the base after the 5'-P. KOD's bias at that pair is still being
+# measured (ligation-bias v2) and nothing supported the old "purine before the rN" rule, so no
+# junction is preferred or penalised until a measured table exists.
+_RN_JUNCTION_UNSCORED = (
+    "neutral",
+    "Junction not scored: the rN–5′P ligation bias isn't measured yet",
+)
 
 
 class ProtocolStrategy(ABC):
@@ -43,7 +50,7 @@ class ProtocolStrategy(ABC):
         """Return (category, message) for junction quality.
 
         For KOD/T4RNL2: pre_rn_base = arm5[-1] (last base before rN),
-                        post_phos_base = arm3[0] (first base after 5'-P).
+                        post_phos_base = arm3[0] (first base after 5'-P); not scored.
         For SCRINSHOT:  pre_rn_base = arm5[-1] (last base at 3' probe end),
                         post_phos_base = arm3[0] (first base at 5' probe end).
         """
@@ -107,16 +114,7 @@ class ProtocolKOD(ProtocolStrategy):
     def validate_junction(
         self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile
     ) -> tuple[str, str]:
-        # KOD: prefer purine at -1 position (last base before rN = arm5[-1])
-        b = pre_rn_base.upper()
-        if r.kod_purine_at_minus1 == "enforce":
-            if not is_purine(b):
-                return ("nonpreferred", f"KOD requires purine at -1, got {b}")
-        elif r.kod_purine_at_minus1 == "prefer":
-            if is_purine(b):
-                return ("preferred", "Purine at -1 (preferred for KOD)")
-            return ("neutral", f"Pyrimidine at -1 ({b}), purine preferred")
-        return ("neutral", "Junction check disabled for KOD")
+        return _RN_JUNCTION_UNSCORED
 
 
 class ProtocolT4RNL2(ProtocolStrategy):
@@ -125,7 +123,7 @@ class ProtocolT4RNL2(ProtocolStrategy):
     Identical junction logic to KOD: one ribonucleotide at the ligation
     site that is the complement of the mRNA base at the junction.
     The difference from KOD is the ligase used (T4 RNA Ligase 2 instead
-    of KOD polymerase), which affects experimental but not design logic.
+    of KOD1Rnl), which affects experimental but not design logic.
     """
 
     protocol = Protocol.T4RNL2
@@ -154,11 +152,7 @@ class ProtocolT4RNL2(ProtocolStrategy):
     def validate_junction(
         self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile
     ) -> tuple[str, str]:
-        # Same purine preference as KOD for junction
-        b = pre_rn_base.upper()
-        if is_purine(b):
-            return ("preferred", "Purine at -1 (preferred)")
-        return ("neutral", f"Pyrimidine at -1 ({b})")
+        return _RN_JUNCTION_UNSCORED
 
 
 class ProtocolSCRINSHOT(ProtocolStrategy):

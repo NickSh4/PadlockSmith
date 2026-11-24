@@ -242,7 +242,7 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
             ("name", "Probe", "left"),
             ("pos", "Pos", "right"),
             ("arms", "Arm 3′ · arm 5′", "left"),
-            ("rn", "rN", "left"),
+            ("rn", "Junction", "left"),
             ("tm", "Tm", "right"),
             ("dtm", "ΔTm", "right"),
             ("qc", "QC", "left"),
@@ -291,7 +291,8 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
                 else f"{c.target.gene_symbol}-{counter[c.target.gene_symbol]:02d}",
                 "pos": c.junction_pos,
                 "arms": f"{c.arm3[:10]}… · {c.arm5[:10]}…",
-                "rn": c.rn_bases or "none",
+                # the ligated pair: probe 3' end (rN, or the last DNA base) | base after the 5'-P
+                "rn": f"{c.rn_bases or c.arm5[-1:]}|{c.arm3[:1]}",
                 "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
                 "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}",
                 "qc": _qc(c),

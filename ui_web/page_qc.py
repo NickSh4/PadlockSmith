@@ -68,6 +68,16 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
         findings += padlock_qc.check(
             rows, proto, targets=targets, spec=_spec(presets[preset_id(proto)])
         )
+        unchecked = sum(p["probe"].qc_report.blast_pass is None for p in group)
+        if unchecked:  # the k-mer filter only compares the panel's own transcripts
+            findings.append(
+                (
+                    "WARNING",
+                    f"{panel.capitalize()} panel: {unchecked} probe(s)",
+                    "BLAST not run: arms were compared only with the other genes in this panel, "
+                    "not with the transcriptome",
+                )
+            )
     return findings
 
 

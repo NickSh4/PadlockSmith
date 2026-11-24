@@ -78,35 +78,13 @@ class TestProtocolKOD:
         assert idt.startswith("/5Phos/"), f"KOD IDT should start with /5Phos/, got {idt}"
         assert "r" in idt.lower(), f"KOD IDT should contain rN bases, got {idt}"
 
-    def test_validate_junction_prefers_purine(self):
-        """KOD should prefer purine at -1 position."""
+    def test_junction_is_not_scored(self):
+        """The base before the rN is not the ligation junction, and the rN-5'P bias is unmeasured."""
         strategy = ProtocolKOD()
-        r = RestraintsProfile(protocol=Protocol.KOD, kod_purine_at_minus1="prefer")
-
-        # Test purine (G)
-        cat, msg = strategy.validate_junction("G", "A", r)
-        assert cat == "preferred", f"KOD should prefer purine (G), got {cat}"
-
-        # Test purine (A)
-        cat, msg = strategy.validate_junction("A", "T", r)
-        assert cat == "preferred", f"KOD should prefer purine (A), got {cat}"
-
-        # Test pyrimidine (C)
-        cat, msg = strategy.validate_junction("C", "G", r)
-        assert cat == "neutral", f"KOD should be neutral for pyrimidine (C), got {cat}"
-
-    def test_score_junction(self):
-        """score_junction should return 0/1/2 for nonpreferred/neutral/preferred."""
-        strategy = ProtocolKOD()
-        r = RestraintsProfile(protocol=Protocol.KOD, kod_purine_at_minus1="prefer")
-
-        # Preferred (purine)
-        score = strategy.score_junction("G", "A", r)
-        assert score == 2, f"Expected score 2 for preferred (G), got {score}"
-
-        # Neutral (pyrimidine, but prefer not enforce)
-        score = strategy.score_junction("C", "G", r)
-        assert score == 1, f"Expected score 1 for neutral (C), got {score}"
+        r = RestraintsProfile(protocol=Protocol.KOD)
+        for pre_rn in "ACGT":
+            assert strategy.validate_junction(pre_rn, "A", r)[0] == "neutral"
+            assert strategy.score_junction(pre_rn, "A", r) == 1
 
     def test_validate_arm(self):
         """validate_arm should check length, GC content, Tm, homopolymer."""
@@ -156,18 +134,10 @@ class TestProtocolT4RNL2:
         assert idt.startswith("/5Phos/"), f"T4RNL2 IDT should start with /5Phos/, got {idt}"
         assert "r" in idt.lower(), f"T4RNL2 IDT should contain rN bases, got {idt}"
 
-    def test_validate_junction_prefers_purine(self):
-        """T4RNL2 should prefer purine at -1 position."""
+    def test_junction_is_not_scored(self):
         strategy = ProtocolT4RNL2()
         r = RestraintsProfile(protocol=Protocol.T4RNL2)
-
-        # Test purine (A)
-        cat, msg = strategy.validate_junction("A", "T", r)
-        assert cat == "preferred", f"T4RNL2 should prefer purine (A), got {cat}"
-
-        # Test pyrimidine (T)
-        cat, msg = strategy.validate_junction("T", "G", r)
-        assert cat == "neutral", f"T4RNL2 should be neutral for pyrimidine (T), got {cat}"
+        assert {strategy.validate_junction(b, "G", r)[0] for b in "ACGT"} == {"neutral"}
 
 
 class TestProtocolSCRINSHOT:

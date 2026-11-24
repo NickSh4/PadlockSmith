@@ -152,9 +152,9 @@ padlock_designer/
 
 | Protocol | Ligase | Discriminator | Arm Tm | Use case |
 |----------|--------|---------------|--------|----------|
-| KOD | KOD ligase | 1 rN at 3â€² end | 65â€“75 Â°C | cDNA-HybISS |
-| T4RNL2 | T4 RNA Ligase 2 | 1 terminating rN at 3â€² end | 60â€“70 Â°C | dRNA-HybISS / HybRISS |
-| SCRINSHOT | SplintR / PBCV-1 | none â€” pure DNA | 65â€“75 Â°C | Expression profiling |
+| KOD | KOD1Rnl (KOD ligase) | 1 rN at 3′ end | no filter (Moldia 15 + 15 nt rules) | Direct RNA (KODFISH): expression and mutations |
+| T4RNL2 | T4 RNA Ligase 2 | 1 terminating rN at 3′ end | no filter (Moldia 15 + 15 nt rules) | dRNA-HybISS / HybRISS: expression only |
+| SCRINSHOT | SplintR / PBCV-1 | none, pure DNA | 50–60 °C | Expression profiling |
 
 Exactly one ribonucleotide is permitted for the rN-based protocols: phi29
 stalls on RNA during rolling-circle amplification, so a longer chimeric

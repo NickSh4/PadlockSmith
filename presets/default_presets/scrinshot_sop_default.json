@@ -27,7 +27,6 @@
   "junction_preferred": ["AT", "TA", "GA", "AG"],
   "junction_neutral": ["TT", "CT", "CA", "TC", "AC", "CC", "TG", "AA"],
   "junction_nonpreferred": ["CG", "GT", "GG", "GC"],
-  "kod_purine_at_minus1": "ignore",
   "t4rnl2_rna_tail_min": 0,
   "t4rnl2_rna_tail_max": 0,
   "blast_identity_threshold": 85.0,

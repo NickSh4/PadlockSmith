@@ -121,7 +121,10 @@ def test_probe_qc_has_no_false_blockers(candidates):
     for p in probes:
         p["probe"].lbar_seq = "ACGT" * 5
     store.save_probes(slug, probes)
-    assert not [f for f in run_qc(slug) if f[0] == "BLOCKER"]
+    findings = run_qc(slug)
+    assert not [f for f in findings if f[0] == "BLOCKER"]
+    # designed without BLAST, so the panel is flagged as checked against itself only
+    assert any(f[0] == "WARNING" and "BLAST not run" in f[2] for f in findings)
 
 
 def test_pool_that_does_not_fit_still_writes_the_order_form(candidates):

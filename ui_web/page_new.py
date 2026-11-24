@@ -10,7 +10,7 @@ from data.models import SPECIES_REGISTRY, get_species_names
 from .layout import label, page_shell, primary, title
 
 PROTOCOLS = {
-    "KOD": ("KOD ligase", "cDNA-HybISS · allele-specific rN"),
+    "KOD": ("KOD ligase", "Direct RNA (KODFISH) · allele-specific 3′ rN"),
     "T4RNL2": ("T4 RNA ligase 2", "dRNA-HybISS · single 3′ rN"),
     "SCRINSHOT": ("SplintR / PBCV-1", "SCRINSHOT · DNA probes, no rN"),
 }

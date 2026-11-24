@@ -362,9 +362,6 @@ class RestraintsProfile:
     )
     junction_nonpreferred: list[str] = field(default_factory=lambda: ["CG", "GT", "GG", "GC"])
 
-    # KOD specific
-    kod_purine_at_minus1: str = "prefer"
-
     # T4RNL2 specific (legacy — now uses single rN like KOD)
     t4rnl2_rna_tail_min: int = 1
     t4rnl2_rna_tail_max: int = 1

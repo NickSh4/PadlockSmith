@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+from core.sequence import reverse_complement
+
 # SantaLucia 1998 unified NN parameters (DNA/DNA)
 # dH in cal/mol, dS in cal/(mol·K)
 NN_PARAMS: dict[str, tuple[float, float]] = {
@@ -94,14 +96,18 @@ def calc_tm(seq: str, na_conc: float = 0.05, oligo_conc: float = 200e-9) -> floa
 def arm_tm(seq: str, r) -> float:
     """Arm Tm at the buffer of restraints profile r.
 
-    Same model as Oligo Designer Toolsuite's SCRINSHOT pipeline: Tm_NN with DNA_NN3,
-    Owczarzy 2008 salt correction (saltcorr=7), then formamide (0.65 C/%) and DMSO (0.75 C/%).
+    Tm_NN with Owczarzy 2008 salt correction (saltcorr=7), then formamide (0.65 C/%) and
+    DMSO (0.75 C/%). KOD and T4RNL2 arms bind the mRNA itself, so they use Sugimoto 1995
+    RNA/DNA parameters, which Biopython takes as the RNA strand. SCRINSHOT keeps DNA_NN3:
+    its Tm window is copied from Oligo Designer Toolsuite, which computes with that table.
     """
     from Bio.SeqUtils import MeltingTemp as mt
 
+    seq = seq.upper().replace("U", "T")
+    rna_target = getattr(getattr(r, "protocol", None), "value", "") in ("KOD", "T4RNL2")
     tm = mt.Tm_NN(
-        seq.upper().replace("U", "T"),
-        nn_table=mt.DNA_NN3,
+        reverse_complement(seq) if rna_target else seq,
+        nn_table=mt.R_DNA_NN1 if rna_target else mt.DNA_NN3,
         dnac1=r.oligo_conc * 1e9,
         dnac2=0,
         saltcorr=7,

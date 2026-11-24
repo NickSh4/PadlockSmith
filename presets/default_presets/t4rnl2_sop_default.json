@@ -1,7 +1,7 @@
 {
   "id": "t4rnl2_sop_default",
   "name": "T4 RNA Ligase 2 – SOP Default",
-  "description": "Direct-RNA (dRNA-HybISS) chimeric padlocks, single 3' rN. Values from Moldia PLP_directRNA_design_V2: 15+15 nt arms, target GC 50-65%, no homopolymer runs of 3, no Tm filter. Tm reported at 2x SSC (390 mM Na+), 10% formamide, 10 nM probe.",
+  "description": "Direct-RNA (dRNA-HybISS) chimeric padlocks, single 3' rN. Values from Moldia PLP_directRNA_design_V2: 15+15 nt arms, target GC 50-65%, no homopolymer runs of 3, no Tm filter. Tm reported at 2x SSC (390 mM Na+), 10% formamide, 10 nM probe, with RNA/DNA parameters.",
   "protocol": "T4RNL2",
   "species_scope": null,
   "version": 1,
@@ -27,7 +27,6 @@
   "junction_preferred": ["AT", "TA", "GA", "AG"],
   "junction_neutral": ["TT", "CT", "CA", "TC", "AC", "CC", "TG", "AA"],
   "junction_nonpreferred": ["CG", "GT", "GG", "GC"],
-  "kod_purine_at_minus1": "prefer",
   "t4rnl2_rna_tail_min": 1,
   "t4rnl2_rna_tail_max": 1,
   "blast_identity_threshold": 85.0,

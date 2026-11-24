@@ -32,7 +32,6 @@ When you run `--protocol KOD`, the corresponding SOP default preset is loaded au
 | `junction_preferred` | list | `["AT","TA","GA","AG"]` | Preferred junction dinucleotides (SCRINSHOT) |
 | `junction_neutral` | list | `["TT","CT",...]` | Neutral dinucleotides |
 | `junction_nonpreferred` | list | `["CG","GT","GG","GC"]` | Non-preferred dinucleotides |
-| `kod_purine_at_minus1` | str | `"prefer"` | KOD purine preference: `"prefer"`, `"enforce"`, or `"ignore"` |
 
 ### Thermodynamic Parameters
 

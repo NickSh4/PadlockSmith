@@ -53,3 +53,22 @@ def test_arm_tm_uses_profile_buffer():
     r = RestraintsProfile(formamide_pct=10.0)
     assert abs(arm_tm(seq, replace(r, formamide_pct=0)) - arm_tm(seq, r) - 6.5) <= 0.1
     assert arm_tm(seq, replace(r, na_conc=1.0)) > arm_tm(seq, r)
+
+
+def test_rna_binding_arms_use_rna_dna_parameters():
+    """KOD/T4RNL2 arms bind mRNA: Sugimoto RNA/DNA values on the mRNA strand; SCRINSHOT keeps DNA_NN3."""
+    from Bio.SeqUtils import MeltingTemp as mt
+
+    from core.sequence import reverse_complement
+    from core.tm import arm_tm
+    from data.models import Protocol, RestraintsProfile
+
+    arm = "CTTCCTCTTCCCTTCT"  # purine-rich mRNA target: 52.6 C RNA/DNA vs 42.0 C DNA/DNA
+    kw = dict(dnac1=10, dnac2=0, saltcorr=7, Na=50, K=0, Tris=0, Mg=0, dNTPs=0)
+    rna_dna = round(mt.Tm_NN(reverse_complement(arm), nn_table=mt.R_DNA_NN1, **kw), 1)
+    dna_dna = round(mt.Tm_NN(arm, nn_table=mt.DNA_NN3, **kw), 1)
+    assert rna_dna != dna_dna  # the test would pass trivially otherwise
+    buffer = dict(oligo_conc=10e-9, na_conc=0.05, k_conc=0, tris_conc=0, mg_conc=0, dmso_pct=0)
+    for proto in (Protocol.KOD, Protocol.T4RNL2):
+        assert arm_tm(arm, RestraintsProfile(protocol=proto, **buffer)) == rna_dna
+    assert arm_tm(arm, RestraintsProfile(protocol=Protocol.SCRINSHOT, **buffer)) == dna_dna

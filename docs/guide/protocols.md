@@ -6,17 +6,17 @@ Padlock Probe Designer supports three ligation protocols, each implemented as a 
 
 | Feature | KOD | T4RNL2 | SCRINSHOT |
 |---------|-----|--------|-----------|
-| Ligase | KOD polymerase | T4 RNA Ligase 2 | SplintR ligase |
+| Ligase | KOD1Rnl (KOD ligase) | T4 RNA Ligase 2 | SplintR ligase |
 | Discriminatory rN | 1 rN at 3' end | 1 rN at 3' end | None |
-| Junction logic | Purine preference at -1 | Purine preference at -1 | Dinucleotide classification |
+| Junction logic | Not scored | Not scored | Dinucleotide classification |
 | Probe format (IDT) | `/5Phos/[5'arm][lbar][anchor][3'arm] rN` | `/5Phos/[5'arm][lbar][anchor][3'arm] rN` | `/5Phos/[5'arm][lbar][anchor][3'arm]` |
-| Use case | Standard HybISS | RNA-templated ligation | Single-cell resolution |
+| Use case | Direct RNA: expression and mutations | Direct RNA: expression only | Single-cell resolution |
 
 ## KOD Protocol
 
-The default protocol for cDNA-based HybISS (Hybridization-based In Situ Sequencing).
+Direct-RNA padlocks (KODFISH): the arms bind the mRNA itself, with no reverse transcription, and KOD1Rnl seals the rN to the 5′-P end.
 
-**Junction logic:** The last base of the 3' arm (the "-1 position") is checked for purine content. Purines (A, G) at this position are preferred because they improve ligation efficiency with KOD polymerase.
+**Junction logic:** not scored. The ligated pair is the rN and the first base after the 5′-P. KOD1Rnl's bias at that pair is still being measured, so the designer neither prefers nor penalises a junction. The probe table's Junction column shows each probe's pair, so a panel can spread its junctions.
 
 **Discriminatory ribonucleotide:** A single rN is appended after the 3' arm. This rN is the complement of the mRNA base at the ligation junction. In variant mode, the rN matches the mutant allele, enabling SNP discrimination.
 
@@ -30,21 +30,21 @@ The default protocol for cDNA-based HybISS (Hybridization-based In Situ Sequenci
 
 **Default restraints (from `kod_sop_default.json`):**
 
-- Arm length: 15–20 nt, max delta 2
-- Tm: 65–75 °C, max arm delta 3 °C
-- GC: 40–60%
-- Homopolymer max: 5
+- Arm length: 15 + 15 nt (Moldia PLP_directRNA_design_V2)
+- Tm: no filter; reported in 1× KOD ligation buffer (60 mM NaCl, 10 mM MgCl₂, 10% DMSO) with RNA/DNA parameters
+- GC: 50–65% over both arms
+- Homopolymer max: 2
 - Junction shift: -3 to +3 from center
 
 ## T4RNL2 Protocol
 
 T4 RNA Ligase 2 protocol for RNA-templated ligation.
 
-**Junction logic:** Identical to KOD — purine preference at the -1 position.
+**Junction logic:** not scored, as for KOD.
 
 **Discriminatory ribonucleotide:** Single rN at the 3' end, same as KOD. T4RNL2 ligates across a mismatched rN, so it is for expression panels only; use KOD to detect mutations.
 
-**When to use:** When your experimental protocol uses T4 RNA Ligase 2 instead of KOD polymerase. The probe design is identical, but selecting the correct protocol ensures the output metadata and preset defaults match your workflow.
+**When to use:** When your experimental protocol uses T4 RNA Ligase 2 instead of KOD1Rnl. The probe design is identical, but selecting the correct protocol ensures the output metadata and preset defaults match your workflow.
 
 ## SCRINSHOT Protocol
 
