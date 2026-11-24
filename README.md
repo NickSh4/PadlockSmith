@@ -10,23 +10,23 @@ Padlock Probe Designer automates the design of padlock (molecular inversion) pro
 
 ## Features
 
-- **Multi-protocol support** â€” KOD, T4RNL2, and SCRINSHOT ligation strategies with protocol-specific arm construction and backbone sequences
-- **Variant-aware design** â€” HGVS notation parsing (e.g., `KRAS c.35G>A`) with automatic CDS-to-mRNA coordinate mapping for mutation-spanning probes
-- **Probe tiling** â€” Candidate junctions are walked across the entire designable region, then thinned by a greedy non-overlap selector so probes are spread along the transcript rather than clustered
-- **Composite scoring** â€” Five sub-scores (Tm balance, GC content, arm length symmetry, homopolymer penalty, specificity) combined with configurable weights
-- **Nearest-neighbor Tm** â€” SantaLucia (1998), Sugimoto (1995), and Owczarzy (2008) salt correction models
-- **Off-target QC** â€” K-mer uniqueness prefilter, BLAST arm-specificity checking, secondary structure Î”G estimation
-- **10 species** â€” Human, mouse, rat, zebrafish, fruit fly, chicken, pig, macaque, nematode, and frog with genome builds and housekeeping gene sets
-- **Multiple transcript sources** â€” NCBI RefSeq, Ensembl REST API, or local FASTA files
-- **Batch mode** â€” Parallel processing for large gene panels
-- **Web UI and CLI** â€” A browser-based six-step wizard plus a full command-line interface
-- **Honest QC reporting** â€” A gene that failed to download is reported separately from a gene that genuinely does not exist, and a specificity check that could not run is reported as `UNKNOWN` rather than as a pass
+- **Multi-protocol support**: KOD, T4RNL2, and SCRINSHOT ligation strategies with protocol-specific arm construction and backbone sequences
+- **Variant-aware design**: HGVS notation parsing (e.g., `KRAS c.35G>A`) with automatic CDS-to-mRNA coordinate mapping for mutation-spanning probes
+- **Probe tiling**: Candidate junctions are walked across the entire designable region, then thinned by a greedy non-overlap selector so probes are spread along the transcript rather than clustered
+- **Composite scoring**: Five sub-scores (Tm balance, GC content, arm length symmetry, homopolymer penalty, specificity) combined with configurable weights
+- **Nearest-neighbor Tm**: SantaLucia (1998), Sugimoto (1995), and Owczarzy (2008) salt correction models
+- **Off-target QC**: K-mer uniqueness prefilter, BLAST arm-specificity checking, secondary structure ΔG estimation
+- **10 species**: Human, mouse, rat, zebrafish, fruit fly, chicken, pig, macaque, nematode, and frog with genome builds and housekeeping gene sets
+- **Multiple transcript sources**: NCBI RefSeq, Ensembl REST API, or local FASTA files
+- **Batch mode**: Parallel processing for large gene panels
+- **Web UI and CLI**: A browser-based six-step wizard plus a full command-line interface
+- **Honest QC reporting**: A gene that failed to download is reported separately from a gene that genuinely does not exist, and a specificity check that could not run is reported as `UNKNOWN` rather than as a pass
 
 ## Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/NickSh4/PadlockSmith.git   # private â€” see docs/LAB_SETUP.md
+git clone https://github.com/NickSh4/PadlockSmith.git   # private, see docs/LAB_SETUP.md
 cd PadlockSmith
 
 # Install with pip (requires Python >= 3.11)
@@ -44,11 +44,11 @@ pip install -e ".[dev]"
 - Python >= 3.11
 - Biopython >= 1.81
 - NiceGUI >= 2.0 (web interface)
-- pywebview >= 5.0 (optional â€” desktop-window mode)
+- pywebview >= 5.0 (optional, desktop-window mode)
 
 ## Quick Start
 
-### CLI â€” Design probes for a gene panel
+### CLI: design probes for a gene panel
 
 ```bash
 # Design KOD probes for three genes, export as CSV
@@ -64,7 +64,7 @@ python cli.py variant --variants "KRAS c.35G>A,TP53 c.742C>T" --output variant_p
 python cli.py batch --gene-list genes.txt --output-dir ./results --parallel 8
 ```
 
-### CLI â€” Advanced options
+### CLI: advanced options
 
 ```bash
 # Use Ensembl as transcript source with BLAST QC enabled
@@ -89,11 +89,11 @@ python app.py --light      # light theme
 python app.py --headless   # verify the install without opening anything
 ```
 
-A six-step wizard: Setup â†’ Panel â†’ Variants â†’ Parameters â†’ Design â†’ Results â†’ Export.
+A six-step wizard: Setup → Panel → Variants → Parameters → Design → Results → Export.
 
 ### Checking probes before you order
 
-Any probe list â€” whether or not this tool produced it â€” can be validated
+Any probe list, whether or not this tool produced it, can be validated
 against a protocol's requirements:
 
 ```bash
@@ -102,7 +102,7 @@ python tools/padlock_qc.py probes.csv --protocol KOD --target-fasta target.fa
 ```
 
 Exits non-zero if it finds a blocker (wrong arm orientation, wrong
-ribonucleotide count, missing 5â€² phosphate, barcode collision), so it can
+ribonucleotide count, missing 5′ phosphate, barcode collision), so it can
 be wired into CI. Supplying `--target-fasta` enables the arm-orientation
 check; without it the tool reports that orientation was **not** verified
 rather than implying it passed.
@@ -111,41 +111,41 @@ rather than implying it passed.
 
 ```
 padlock_designer/
-â”œâ”€â”€ core/                  # Pipeline engine
-â”‚   â”œâ”€â”€ pipeline.py        # Orchestrator: fetch â†’ design â†’ QC â†’ export
-â”‚   â”œâ”€â”€ designer.py        # Probe candidate generation and scoring
-â”‚   â”œâ”€â”€ protocols.py       # Strategy pattern: KOD, T4RNL2, SCRINSHOT
-â”‚   â”œâ”€â”€ scoring.py         # Composite scoring (5 sub-scores)
-â”‚   â”œâ”€â”€ tm.py              # Nearest-neighbor Tm calculation
-â”‚   â”œâ”€â”€ variants.py        # HGVS parsing, CDSâ†’mRNA mapping
-â”‚   â”œâ”€â”€ regions.py         # Genomic region builder
-â”‚   â”œâ”€â”€ restraints.py      # Preset loading and validation
-â”‚   â”œâ”€â”€ cache.py           # Disk cache with TTL
-â”‚   â””â”€â”€ controls.py        # Control probe generation
-â”œâ”€â”€ adapters/              # Transcript source adapters
-â”‚   â”œâ”€â”€ base.py            # Abstract base class
-â”‚   â”œâ”€â”€ ncbi.py            # NCBI RefSeq
-â”‚   â”œâ”€â”€ ensembl.py         # Ensembl REST API
-â”‚   â””â”€â”€ local_fasta.py     # Local FASTA files
-â”œâ”€â”€ qc/                    # Quality control modules
-â”‚   â”œâ”€â”€ blast.py           # BLAST off-target check
-â”‚   â”œâ”€â”€ bowtie.py          # Bowtie2 alignment QC
-â”‚   â”œâ”€â”€ kmer.py            # K-mer uniqueness index
-â”‚   â””â”€â”€ structure.py       # Secondary structure Î”G
-â”œâ”€â”€ export/                # Output formatters
-â”‚   â”œâ”€â”€ csv_export.py      # CSV/TSV export (30+ columns)
-â”‚   â””â”€â”€ idt_export.py      # IDT order sheet format
-â”œâ”€â”€ data/                  # Data models and I/O
-â”‚   â”œâ”€â”€ models.py          # Dataclasses, enums, species registry
-â”‚   â””â”€â”€ project_io.py      # Project save/load (JSON)
-â”œâ”€â”€ ui_web/                # NiceGUI web interface (six-step wizard)
-â”œâ”€â”€ tools/                 # Standalone utilities
-â”‚   â””â”€â”€ padlock_qc.py      # Pre-order probe validator
-â”œâ”€â”€ presets/               # Default restraints presets
-â”œâ”€â”€ tests/                 # 261 tests
-â”œâ”€â”€ cli.py                 # Command-line interface
-â”œâ”€â”€ main.py                # Convenience entry point
-â””â”€â”€ app.py                 # Application entry point
+├── core/                  # Pipeline engine
+│   ├── pipeline.py        # Orchestrator: fetch → design → QC → export
+│   ├── designer.py        # Probe candidate generation and scoring
+│   ├── protocols.py       # Strategy pattern: KOD, T4RNL2, SCRINSHOT
+│   ├── scoring.py         # Composite scoring (5 sub-scores)
+│   ├── tm.py              # Nearest-neighbor Tm calculation
+│   ├── variants.py        # HGVS parsing, CDS→mRNA mapping
+│   ├── regions.py         # Genomic region builder
+│   ├── restraints.py      # Preset loading and validation
+│   ├── cache.py           # Disk cache with TTL
+│   └── controls.py        # Control probe generation
+├── adapters/              # Transcript source adapters
+│   ├── base.py            # Abstract base class
+│   ├── ncbi.py            # NCBI RefSeq
+│   ├── ensembl.py         # Ensembl REST API
+│   └── local_fasta.py     # Local FASTA files
+├── qc/                    # Quality control modules
+│   ├── blast.py           # BLAST off-target check
+│   ├── bowtie.py          # Bowtie2 alignment QC
+│   ├── kmer.py            # K-mer uniqueness index
+│   └── structure.py       # Secondary structure ΔG
+├── export/                # Output formatters
+│   ├── csv_export.py      # CSV/TSV export (30+ columns)
+│   └── idt_export.py      # IDT order sheet format
+├── data/                  # Data models and I/O
+│   ├── models.py          # Dataclasses, enums, species registry
+│   └── project_io.py      # Project save/load (JSON)
+├── ui_web/                # NiceGUI web interface (six-step wizard)
+├── tools/                 # Standalone utilities
+│   └── padlock_qc.py      # Pre-order probe validator
+├── presets/               # Default restraints presets
+├── tests/                 # 261 tests
+├── cli.py                 # Command-line interface
+├── main.py                # Convenience entry point
+└── app.py                 # Application entry point
 ```
 
 ## Supported Protocols
@@ -164,8 +164,8 @@ tail blocks amplification.
 
 Tm thresholds are meaningless without the buffer they assume. The shipped
 presets declare `na_conc`, `mg_conc` and `oligo_conc` explicitly and
-default to **2Ã—SSC (â‰ˆ300 mM Naâº)**. A 20-mer at 50% GC melts near 56 Â°C in
-50 mM Naâº but near 64 Â°C in 2Ã—SSC â€” so a Tm window written for one salt
+default to **2×SSC (≈300 mM Na⁺)**. A 20-mer at 50% GC melts near 56 °C in
+50 mM Na⁺ but near 64 °C in 2×SSC, so a Tm window written for one salt
 condition is unreachable in the other. If your hybridisation buffer
 differs, set `na_conc` in your preset; `validate_restraints_consistency()`
 will warn at load time if the resulting Tm window cannot be reached inside
@@ -200,7 +200,7 @@ If you use Padlock Probe Designer in your research, please cite:
 
 ## License
 
-This project is licensed under the MIT License â€” see [LICENSE](LICENSE) for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
 
 ## Contributing
 
