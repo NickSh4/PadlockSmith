@@ -20,11 +20,18 @@ _SOURCE = "Local_FASTA"
 # Split FASTA headers into word tokens: "NM_001101.5 Homo sapiens actin
 # beta (ACTB), mRNA" -> [NM_001101, 5, Homo, sapiens, actin, beta, ACTB, mRNA]
 _TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]+")
+# Only the symbol field of the description: RefSeq "(MAX)", Ensembl "gene_symbol:MAX". Its other
+# words name other genes ("MYC associated factor X (MAX)" is not a MYC transcript).
+_SYMBOL_RE = re.compile(r"\(([A-Za-z0-9_.-]+)\)|gene_symbol:([A-Za-z0-9_.-]+)")
 
 
 def _tokens(text: str) -> set[str]:
     """Return the uppercase word tokens of a FASTA header."""
     return {t.upper() for t in _TOKEN_RE.split(text) if t}
+
+
+def _symbols(desc: str) -> set[str]:
+    return {(a or b).upper() for a, b in _SYMBOL_RE.findall(desc)}
 
 
 class LocalFastaAdapter(TranscriptAdapter):
@@ -73,9 +80,9 @@ class LocalFastaAdapter(TranscriptAdapter):
                 description=current_desc,
             )
             self._records[current_id] = rec
-            # Index every token from the id + description for exact lookup
+            # Index the id's tokens (accession, "Actb|NM_…" prefix) and the description's symbol
             self._tokens_by_id[current_id] = (
-                _tokens(current_id) | _tokens(current_desc))
+                _tokens(current_id) | _symbols(current_desc))
 
         for line in text.splitlines():
             line = line.strip()
@@ -100,10 +107,11 @@ class LocalFastaAdapter(TranscriptAdapter):
 
     def fetch_by_gene(self, gene_symbol: str,
                       species: str = "") -> list[TranscriptRecord]:
-        """Return records whose header contains ``gene_symbol`` as a token.
+        """Return records whose id or description symbol field is ``gene_symbol``.
 
         Matching is exact on whole tokens (case-insensitive), so ``VIM``
-        will not match ``VIMENTIN``.
+        will not match ``VIMENTIN``, and ``MYC`` will not match MAX's
+        "MYC associated factor X (MAX)".
 
         Raises:
             TranscriptNotFound: no record carries that token.

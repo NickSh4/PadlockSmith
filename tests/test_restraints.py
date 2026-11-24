@@ -42,23 +42,29 @@ def test_active_reset():
 
 def test_safety_t4rnl2_tail_max():
     p = RestraintsProfile(protocol=Protocol.T4RNL2, t4rnl2_rna_tail_max=2)
-    active = build_active(p)
     with pytest.raises(SafetyError, match="cannot exceed 1"):
-        validate_safety(active, Protocol.T4RNL2)
+        build_active(p)
 
 
 def test_safety_t4rnl2_tail_min():
     p = RestraintsProfile(protocol=Protocol.T4RNL2, t4rnl2_rna_tail_min=0)
-    active = build_active(p)
     with pytest.raises(SafetyError, match="single terminating rN"):
-        validate_safety(active, Protocol.T4RNL2)
+        build_active(p)
 
 
 def test_safety_arm_too_short():
     p = RestraintsProfile(arm_length_min=5)
-    active = build_active(p)
     with pytest.raises(SafetyError, match="too short"):
-        validate_safety(active, Protocol.KOD)
+        build_active(p)
+
+
+def test_unsafe_overrides_are_refused():
+    # REGRESSION: build_active never ran these rules, so 7-nt arms designed and "passed"
+    p = load_all_presets()["t4rnl2_sop_default"]
+    with pytest.raises(SafetyError, match="too short"):
+        build_active(p, {"arm_length_min": 6, "arm_length_max": 8})
+    with pytest.raises(SafetyError, match="above max"):
+        build_active(p, {"arm_length_min": 20, "arm_length_max": 18})
 
 
 def test_consistency_warnings():

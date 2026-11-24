@@ -270,6 +270,16 @@ class TestRunVariantPipeline:
         res = run_variant_pipeline([self._kras_spec()], _active(), Protocol.KOD)
         assert res.success
 
+    def test_one_probe_per_allele_even_with_a_wide_arm_range(self, patch_adapter):
+        # REGRESSION: arm lengths 15-21 gave 20 MUT + 20 WT probes per variant, all with one probe id
+        from data.project_store import probe_id
+        patch_adapter(MockAdapter({"KRAS": {"NM_004985": _synthetic_mrna()}}))
+        res = run_variant_pipeline([self._kras_spec()], _active(), Protocol.KOD)
+        ids = [probe_id(c) for c in res.candidates]
+        assert sorted(ids) == ["KRAS_NM_004985_34_KOD_MUT", "KRAS_NM_004985_34_KOD_WT"]
+        mut, wt = sorted(res.candidates, key=lambda c: c.target.variant_alt is None)
+        assert (mut.arm3, mut.arm5) == (wt.arm3, wt.arm5) and mut.rn_bases != wt.rn_bases
+
     def test_t4rnl2_cannot_design_mutation_probes(self):
         with pytest.raises(ValueError, match="can't detect mutations"):
             run_variant_pipeline([self._kras_spec()], _active(), Protocol.T4RNL2)

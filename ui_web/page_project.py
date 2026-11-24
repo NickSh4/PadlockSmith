@@ -6,7 +6,7 @@ from html import escape
 
 from nicegui import run, ui
 
-from core.restraints import build_active, load_all_presets
+from core.restraints import SafetyError, build_active, load_all_presets
 from core import expression
 from qc import blast
 from core.genotyping import species_label
@@ -687,7 +687,11 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                     m["overrides"][panel] = {f: kind(fields[panel][f].value) for f, _, kind in PARAMS
                                              if fields[panel][f].value is not None
                                              and kind(fields[panel][f].value) != getattr(preset, f)}
-                    build_active(preset, m["overrides"][panel])  # rejects unsafe overrides before saving
+                    try:  # rejects unsafe overrides before saving
+                        build_active(preset, m["overrides"][panel])
+                    except SafetyError as e:
+                        ui.notify(f"{PANEL_NAME[panel]}: {e}", type="warning")
+                        return False
                 store.save_meta(slug, m)
                 store.log(slug, "inputs saved", f"{len(m['genes'])} genes, {len(m['variants'])} mutations")
                 return True

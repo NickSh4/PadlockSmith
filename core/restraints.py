@@ -29,8 +29,10 @@ def presets_for_protocol(protocol: Protocol) -> dict[str, RestraintsProfile]:
 
 
 def build_active(preset: RestraintsProfile, overrides: dict | None = None) -> ActiveRestraints:
-    """Build ActiveRestraints from a preset + user overrides."""
-    return ActiveRestraints(base=preset.copy(), overrides=dict(overrides or {}))
+    """Build ActiveRestraints from a preset + user overrides; raises SafetyError on an unsafe override."""
+    active = ActiveRestraints(base=preset.copy(), overrides=dict(overrides or {}))
+    validate_safety(active, preset.protocol)
+    return active
 
 
 # --- SAFETY VALIDATION (non-overridable) ---
@@ -67,6 +69,8 @@ def validate_safety(active: ActiveRestraints, protocol: Protocol):
         raise SafetyError(f"Arm length min too short: {r.arm_length_min}. Minimum 10 nt.")
     if r.arm_length_max > 30:
         raise SafetyError(f"Arm length max too long: {r.arm_length_max}. Maximum 30 nt.")
+    if r.arm_length_min > r.arm_length_max:
+        raise SafetyError(f"Arm length min ({r.arm_length_min}) is above max ({r.arm_length_max}).")
 
     # BLAST threshold sanity
     if r.blast_identity_threshold < 50:

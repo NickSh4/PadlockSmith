@@ -90,6 +90,20 @@ class TestLocalFasta:
         with pytest.raises(TranscriptNotFound):
             LocalFastaAdapter(fasta_file).fetch_by_gene("NOSUCHGENE")
 
+    def test_other_genes_named_in_a_description_do_not_match(self, tmp_path):
+        """REGRESSION: MYC pulled in MAX ('MYC associated factor X'), TP53 pulled in TIGAR."""
+        p = tmp_path / "refseq.fa"
+        p.write_text(">NM_002467.6 Homo sapiens MYC proto-oncogene, bHLH transcription factor (MYC), mRNA\nACGT\n"
+                     ">NM_002382.5 Homo sapiens MYC associated factor X (MAX), transcript variant 1, mRNA\nACGT\n"
+                     ">NM_020375.3 Homo sapiens TP53 induced glycolysis regulatory phosphatase (TIGAR), mRNA\nACGT\n"
+                     ">ENST00000646664.1 cdna chromosome:GRCh38:7:1 gene:ENSG00000075624.17 "
+                     "gene_symbol:ACTB description:actin beta\nACGT\n")
+        adapter = LocalFastaAdapter(str(p))
+        assert [r.transcript_id for r in adapter.fetch_by_gene("MYC")] == ["NM_002467.6"]
+        assert [r.transcript_id for r in adapter.fetch_by_gene("ACTB")] == ["ENST00000646664.1"]
+        with pytest.raises(TranscriptNotFound):
+            adapter.fetch_by_gene("TP53")
+
     def test_missing_file_raises_unavailable_not_not_found(self, tmp_path):
         """A bad path is a config error, not evidence the gene is absent."""
         adapter = LocalFastaAdapter(str(tmp_path / "does_not_exist.fa"))

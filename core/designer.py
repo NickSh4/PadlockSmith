@@ -323,8 +323,7 @@ def design_variant_probes(
         enable_provenance: Whether to attach provenance metadata
 
     Returns:
-        List of ProbeCandidate (mutant probe first, then WT if requested).
-        Best candidates ranked by composite score.
+        The best-scoring mutant probe, then the best WT probe if requested.
     """
     r = active.profile
     strategy = get_strategy(protocol)
@@ -471,8 +470,8 @@ def design_variant_probes(
 
                 candidates.append(c)
 
-        # Score and rank — take best
-        candidates = rank_candidates(candidates, r, top_n=r.top_n_per_gene)
+        # The junction is fixed, so other arm lengths are the same probe: keep the best one per allele
+        candidates = rank_candidates(candidates, r, top_n=1)
         all_candidates.extend(candidates)
 
     return all_candidates
