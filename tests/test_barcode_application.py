@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import pytest  # noqa: E402
 
 from core.protocols import get_strategy  # noqa: E402
-from data.models import ProbeCandidate, ProbeTarget, Protocol, RestraintsProfile  # noqa: E402
+from data.models import ProbeCandidate, ProbeTarget, Protocol  # noqa: E402
 from export.idt_export import check_barcodes, parse_barcodes  # noqa: E402
 
 
