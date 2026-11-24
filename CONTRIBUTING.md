@@ -6,7 +6,7 @@ Thank you for your interest in contributing! This document provides guidelines f
 
 ```bash
 # Clone the repository
-git clone https://github.com/NickSH4/PadlockSmith.git
+git clone https://github.com/NickSh4/PadlockSmith.git
 cd PadlockSmith
 
 # Create a virtual environment

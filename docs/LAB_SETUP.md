@@ -28,7 +28,7 @@ mkdir C:\dev; cd C:\dev
 # macOS
 mkdir -p ~/dev && cd ~/dev
 
-git clone https://github.com/NickSH4/PadlockSmith.git
+git clone https://github.com/NickSh4/PadlockSmith.git
 cd PadlockSmith
 ```
 
