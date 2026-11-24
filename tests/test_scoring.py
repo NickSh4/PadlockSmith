@@ -54,6 +54,21 @@ def test_tm_balance_worst():
     assert score <= 0.3
 
 
+def test_tm_balance_still_ranks_when_the_filter_is_off():
+    """The KOD and T4RNL2 presets set tm_delta_max=100 to switch the dTm filter off.
+
+    Scoring must not divide by that bound. It did, which left tm_balance — the
+    heaviest single weight at 0.30 — varying by under 2% of the total score across
+    any arm pair a real design produces, so the top-weighted criterion could not rank.
+    Both candidates here sit at the centre of the Tm range, so the centring half of
+    the term cancels and only the dTm half is under test."""
+    r = RestraintsProfile(tm_min=65, tm_max=75, tm_delta_max=100)
+    balanced = _make_candidate(arm5_tm=70.0, arm3_tm=70.0)
+    skewed = _make_candidate(arm5_tm=66.0, arm3_tm=74.0)
+    spread = score_tm_balance(balanced, r) - score_tm_balance(skewed, r)
+    assert spread > 0.5, f"dTm 0 C and 8 C scored {spread:.3f} apart"
+
+
 def test_gc_content_centered():
     r = RestraintsProfile(gc_min=0.40, gc_max=0.60)
     c = _make_candidate(arm5_gc=0.50, arm3_gc=0.50)

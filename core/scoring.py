@@ -9,13 +9,19 @@ from __future__ import annotations
 from core.protocols import get_strategy
 from data.models import ProbeCandidate, ProbeScore, RestraintsProfile
 
+# tm_delta_max is the hard filter bound, and the KOD and T4RNL2 presets set it to 100 to
+# switch that filter off; dividing by 100 left this term flat. 3 C is the arm-to-arm match
+# all three protocols ask for. min(): a preset tighter than 3 C keeps its own scale.
+_TM_DELTA_SCALE = 3.0
+
 
 def score_tm_balance(c: ProbeCandidate, r: RestraintsProfile) -> float:
-    """Score Tm balance: 1.0 = perfect match, 0.0 = at delta_max."""
+    """Score Tm balance: 1.0 = perfect match, 0.0 at _TM_DELTA_SCALE or a tighter filter."""
     delta = abs(c.arm5_tm - c.arm3_tm)
-    if r.tm_delta_max <= 0:
+    scale = min(r.tm_delta_max, _TM_DELTA_SCALE)
+    if scale <= 0:
         return 1.0 if delta == 0 else 0.0
-    score = max(0.0, 1.0 - delta / r.tm_delta_max)
+    score = max(0.0, 1.0 - delta / scale)
     # Also score how centered the Tms are within the range
     mid_tm = (r.tm_min + r.tm_max) / 2.0
     tm_range = (r.tm_max - r.tm_min) / 2.0
