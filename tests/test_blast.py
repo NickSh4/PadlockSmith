@@ -5,9 +5,10 @@ reported as a probe that PASSED specificity. Previously every exception
 was swallowed into an empty hit list, so a timeout looked exactly like
 "no off-targets found" and the probe was ordered as clean.
 """
+
+import os
 import subprocess
 import sys
-import os
 
 import pytest
 
@@ -15,9 +16,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.errors import BlastUnavailable, ExternalToolError  # noqa: E402
 from qc.blast import (  # noqa: E402
-    BlastHit, _db_stamp, blast_available, check_arm_specificity, check_arms_specificity, run_blast,
+    BlastHit,
+    _db_stamp,
+    blast_available,
+    check_arm_specificity,
+    check_arms_specificity,
+    run_blast,
 )
-
 
 ARM = "AGGCACTCTTGCCTACGCCA"
 
@@ -36,12 +41,14 @@ class _Completed:
 @pytest.fixture
 def no_cache(monkeypatch):
     """Disable the disk cache so tests never bleed into each other."""
+
     class NullCache:
         def get(self, k):
             return None
 
         def put(self, k, v):
             return None
+
     monkeypatch.setattr("qc.blast.get_blast_cache", lambda: NullCache())
 
 
@@ -56,6 +63,7 @@ def _mock_run(monkeypatch, result=None, exc=None):
         if exc is not None:
             raise exc
         return result
+
     monkeypatch.setattr("subprocess.run", fake)
 
 
@@ -63,8 +71,8 @@ def _mock_run(monkeypatch, result=None, exc=None):
 # run_blast
 # ═══════════════════════════════════════════════════════════
 
-class TestRunBlast:
 
+class TestRunBlast:
     def test_parses_hits_above_threshold(self, monkeypatch, no_cache, blast_present):
         _mock_run(monkeypatch, _Completed(stdout=CLEAN_ROW))
         hits = run_blast(ARM, identity_threshold=85.0, min_aligned=15)
@@ -106,8 +114,10 @@ class TestRunBlast:
         assert "timed out" in str(ei.value)
 
     def test_nonzero_exit_raises(self, monkeypatch, no_cache, blast_present):
-        _mock_run(monkeypatch, _Completed(
-            stdout="", stderr="BLAST Database error: no alias file", returncode=2))
+        _mock_run(
+            monkeypatch,
+            _Completed(stdout="", stderr="BLAST Database error: no alias file", returncode=2),
+        )
         with pytest.raises(ExternalToolError) as ei:
             run_blast(ARM, db="missing_db")
         assert "missing_db" in str(ei.value)
@@ -143,6 +153,7 @@ class TestRunBlast:
 
         def explode(*a, **k):
             raise AssertionError("subprocess must not run on cache hit")
+
         monkeypatch.setattr("subprocess.run", explode)
 
         hits = run_blast(ARM, use_cache=True)
@@ -152,6 +163,7 @@ class TestRunBlast:
 # ═══════════════════════════════════════════════════════════
 # check_arm_specificity — tri-state contract
 # ═══════════════════════════════════════════════════════════
+
 
 class TestCheckArmSpecificity:
     """True = clean, False = off-targets, None = could not determine."""
@@ -192,7 +204,8 @@ class TestCheckArmSpecificity:
     def test_multiple_databases_aggregate(self, monkeypatch, no_cache, blast_present):
         _mock_run(monkeypatch, _Completed(stdout=OFFTARGET_ROW))
         passes, _msgs, n = check_arm_specificity(
-            ARM, "NM_004985.5", databases=["refseq_mrna", "genome"])
+            ARM, "NM_004985.5", databases=["refseq_mrna", "genome"]
+        )
         assert passes is False
         assert n == 2, "off-targets from both databases should be counted"
 
@@ -208,13 +221,13 @@ class TestCheckArmSpecificity:
 
         monkeypatch.setattr("subprocess.run", flaky)
         passes, msgs, _n = check_arm_specificity(
-            ARM, "NM_004985.5", databases=["refseq_mrna", "genome"])
+            ARM, "NM_004985.5", databases=["refseq_mrna", "genome"]
+        )
         assert passes is None
         assert any("FAILED" in m for m in msgs)
 
 
 class TestBlastAvailable:
-
     def test_reports_true_when_on_path(self, monkeypatch):
         monkeypatch.setattr("shutil.which", lambda n: "/usr/bin/blastn")
         assert blast_available() is True
@@ -225,14 +238,12 @@ class TestBlastAvailable:
 
 
 class TestBlastHit:
-
     def test_roundtrips_through_dict(self):
         h = BlastHit("NM_1", 98.5, 20, 1, 1e-7, "plus")
         assert BlastHit.from_dict(h.to_dict()) == h
 
 
 class TestBatch:
-
     def test_one_minus_strand_run_for_many_arms(self, monkeypatch, no_cache, blast_present):
         """Arms are antisense: only minus-strand hits can bind. All arms go in one blastn call."""
         calls = []
@@ -240,6 +251,7 @@ class TestBatch:
         def fake(cmd, **k):
             calls.append(cmd)
             return _Completed(stdout="q1\tNM_999999.1\t100.0\t20\t0\t1e-05\tminus")
+
         monkeypatch.setattr("subprocess.run", fake)
         other = "TTTTCCCCGGGGAAAATTTT"
         res = check_arms_specificity([(ARM, "NM_004985.5"), (other, ["NM_004985.5"])])
@@ -258,8 +270,10 @@ class TestBatch:
 @pytest.mark.skipif(not blast_available(), reason="BLAST+ not installed")
 def test_real_blast_finds_binding_site_not_own_sequence(tmp_path):
     import random
-    from qc.blast import build_db
+
     from core.sequence import reverse_complement
+    from qc.blast import build_db
+
     rng = random.Random(1)
     mrna = "".join(rng.choice("ACGT") for _ in range(600))
     arm = reverse_complement(mrna[100:122])  # antisense, as the designer stores arms
@@ -274,7 +288,11 @@ def test_real_blast_finds_binding_site_not_own_sequence(tmp_path):
 
 def test_source_mismatch_warns_only_for_a_known_other_source(tmp_path):
     from qc.blast import _id_source, source_mismatch
-    assert _id_source("NM_001101.5 actin") == "NCBI_RefSeq" and _id_source("ENSMUST00000100497.11") == "Ensembl"
+
+    assert (
+        _id_source("NM_001101.5 actin") == "NCBI_RefSeq"
+        and _id_source("ENSMUST00000100497.11") == "Ensembl"
+    )
     db = str(tmp_path / "tx")
     assert source_mismatch(db, "Ensembl") == ""  # no sidecar: built elsewhere, unknown
     (tmp_path / "tx.source").write_text("NCBI_RefSeq")

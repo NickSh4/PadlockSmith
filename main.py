@@ -3,8 +3,9 @@
 
 Delegates to app.py which has the full launch logic including --headless mode.
 """
-import sys
+
 import os
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

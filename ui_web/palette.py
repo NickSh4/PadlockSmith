@@ -1,10 +1,13 @@
 """Visual language from the PadlockSmith mockups: dark by default, dense tables, one link colour,
 status colour on badges only, IBM Plex. [data-theme='light'] swaps the tokens.
 """
+
 from __future__ import annotations
 
-FONTS = ('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
-         'family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">')
+FONTS = (
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?'
+    'family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">'
+)
 
 CSS = """
 <style>

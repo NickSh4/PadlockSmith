@@ -1,16 +1,17 @@
 """Tests for variant parsing and CDS→mRNA position mapping."""
-import sys
+
 import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pytest
 from core.variants import (
     VariantSpec,
-    parse_hgvs_line,
-    parse_hgvs_batch,
-    find_cds_start_with_context,
     cds_pos_to_mrna_pos,
+    find_cds_start_with_context,
     map_variant_to_mrna,
+    parse_hgvs_batch,
+    parse_hgvs_line,
 )
 
 
@@ -164,7 +165,7 @@ class TestCDSMapping:
         pos, method = find_cds_start_with_context(mrna)
         # Should find the first one by default since score increases with position
         assert pos is not None
-        assert "ATG" in mrna[pos:pos+3]
+        assert "ATG" in mrna[pos : pos + 3]
 
     def test_cds_pos_to_mrna_pos_conversion(self):
         """Convert 1-based CDS position to 0-based mRNA position."""
@@ -196,7 +197,9 @@ class TestMapVariant:
         # Create mRNA with ATG at position 5, make position 35+5 = 39 be G
         mrna = "NNNNNAA" + "G" + "NNNNNNNNNNNNNNNNNNNNNNNNNNNN" + "G" * 20
         # Actually, let's make it simpler: ATG at 0
-        mrna = "ATG" + "N" * 31 + "G" + "N" * 100  # Position 34 (0-based) = position 35 (1-based CDS)
+        mrna = (
+            "ATG" + "N" * 31 + "G" + "N" * 100
+        )  # Position 34 (0-based) = position 35 (1-based CDS)
 
         mrna_pos, msg, success = map_variant_to_mrna(variant, mrna)
         assert success is True or success is False  # Just check the structure

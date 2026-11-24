@@ -9,6 +9,7 @@
 
 A folder can be copied, emailed or put in git as-is.
 """
+
 from __future__ import annotations
 
 import csv
@@ -21,7 +22,12 @@ from dataclasses import asdict
 from pathlib import Path
 
 from data.models import (
-    ProbeCandidate, ProbeTarget, ProbeScore, QCReport, ProvenanceMetadata, Protocol,
+    ProbeCandidate,
+    ProbeScore,
+    ProbeTarget,
+    Protocol,
+    ProvenanceMetadata,
+    QCReport,
 )
 
 STATES = ("designed", "locked", "removed")
@@ -46,6 +52,7 @@ def _slug(name: str) -> str:
 
 
 # ── Probes ───────────────────────────────────────────────────
+
 
 def probe_id(c: ProbeCandidate) -> str:
     """Stable across re-runs: barcodes, edits and exports point at this, never at a row number."""
@@ -81,9 +88,16 @@ def candidate_from_dict(d: dict) -> ProbeCandidate:
 
 # ── Projects ─────────────────────────────────────────────────
 
-def new_project(name: str, panels: dict[str, str], species: str = "Homo sapiens",
-                source: str = "NCBI", fasta_path: str = "",
-                species_b: str = "", fasta_path_b: str = "") -> str:
+
+def new_project(
+    name: str,
+    panels: dict[str, str],
+    species: str = "Homo sapiens",
+    source: str = "NCBI",
+    fasta_path: str = "",
+    species_b: str = "",
+    fasta_path_b: str = "",
+) -> str:
     """Create a project folder; panels = {"expression"|"mutation"|"genotyping": protocol value}.
 
     A genotyping panel compares `species` (A) with `species_b` (B). Returns the slug.
@@ -96,18 +110,33 @@ def new_project(name: str, panels: dict[str, str], species: str = "Homo sapiens"
         if panels["genotyping"] != "KOD":
             raise ValueError("Genotyping needs KOD: only its rN discriminates at the ligation site")
     if panels.get("mutation", "KOD") != "KOD":
-        raise ValueError("A mutation panel needs KOD: only its rN discriminates at the ligation site")
+        raise ValueError(
+            "A mutation panel needs KOD: only its rN discriminates at the ligation site"
+        )
     slug = _slug(name)
     (root() / slug / "exports").mkdir(parents=True)
     meta = {
-        "name": name, "created": _now(), "updated": _now(),
-        "panels": panels, "species": species, "source": source, "fasta_path": fasta_path,
-        "genes": [], "variants": [], "generate_wt": True,
-        "species_b": species_b, "fasta_path_b": fasta_path_b,
-        "genotyping_genes": [], "sites_per_gene": 3, "gene_notes": {},
-        "barcodes": {}, "overrides": {},
-        "genes_not_found": [], "genes_failed": {},
-        "revision": 0, "ordered_revision": None,
+        "name": name,
+        "created": _now(),
+        "updated": _now(),
+        "panels": panels,
+        "species": species,
+        "source": source,
+        "fasta_path": fasta_path,
+        "genes": [],
+        "variants": [],
+        "generate_wt": True,
+        "species_b": species_b,
+        "fasta_path_b": fasta_path_b,
+        "genotyping_genes": [],
+        "sites_per_gene": 3,
+        "gene_notes": {},
+        "barcodes": {},
+        "overrides": {},
+        "genes_not_found": [],
+        "genes_failed": {},
+        "revision": 0,
+        "ordered_revision": None,
     }
     _write_json(root() / slug / "project.json", meta)
     _write_json(root() / slug / "probes.json", [])
@@ -122,13 +151,20 @@ def list_projects() -> list[dict]:
         if (d / "project.json").is_file():
             meta = load_meta(d.name)
             probes = load_probes(d.name)
-            rows.append({"slug": d.name, **meta, "status": status(meta, probes),
-                         "n_probes": sum(p["state"] != "removed" for p in probes)})
+            rows.append(
+                {
+                    "slug": d.name,
+                    **meta,
+                    "status": status(meta, probes),
+                    "n_probes": sum(p["state"] != "removed" for p in probes),
+                }
+            )
     return sorted(rows, key=lambda r: r["updated"], reverse=True)
 
 
 def load_meta(slug: str) -> dict:
-    return json.loads((root() / slug / "project.json").read_text(encoding="utf-8"))
+    meta: dict = json.loads((root() / slug / "project.json").read_text(encoding="utf-8"))
+    return meta
 
 
 def save_meta(slug: str, meta: dict) -> None:
@@ -143,8 +179,10 @@ def load_probes(slug: str) -> list[dict]:
 
 
 def save_probes(slug: str, probes: list[dict]) -> None:
-    _write_json(root() / slug / "probes.json",
-                [{**p, "probe": candidate_to_dict(p["probe"])} for p in probes])
+    _write_json(
+        root() / slug / "probes.json",
+        [{**p, "probe": candidate_to_dict(p["probe"])} for p in probes],
+    )
     meta = load_meta(slug)
     meta["revision"] += 1
     save_meta(slug, meta)
@@ -160,8 +198,11 @@ def merge_design(slug: str, new: list, panels: set[str]) -> list[dict]:
     keep = [p for p in old if p["panel"] not in panels or p["state"] == "locked"]
     locked_ids = {p["id"] for p in keep}
     tagged = [item if isinstance(item, tuple) else (panel_of(item), item) for item in new]
-    merged = keep + [{"id": probe_id(c), "state": "designed", "panel": panel, "probe": c}
-                     for panel, c in tagged if probe_id(c) not in locked_ids]
+    merged = keep + [
+        {"id": probe_id(c), "state": "designed", "panel": panel, "probe": c}
+        for panel, c in tagged
+        if probe_id(c) not in locked_ids
+    ]
     merged.sort(key=lambda p: (p["panel"], p["probe"].target.gene_symbol, p["probe"].junction_pos))
     save_probes(slug, merged)
     return merged
@@ -198,6 +239,7 @@ def apply_barcodes(slug: str) -> int:
     Key: gene symbol for expression probes, probe name (lbar_id) for mutation probes.
     """
     from core.protocols import get_strategy
+
     meta, probes = load_meta(slug), load_probes(slug)
     n = 0
     for p in probes:
@@ -251,6 +293,7 @@ def delete(slug: str) -> None:
 
 # ── History and exports ──────────────────────────────────────
 
+
 def log(slug: str, action: str, detail: str = "") -> None:
     with open(root() / slug / "history.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps({"time": _now(), "action": action, "detail": detail}) + "\n")
@@ -260,7 +303,9 @@ def history(slug: str) -> list[dict]:
     path = root() / slug / "history.jsonl"
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [
+        json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
 
 
 def export_path(slug: str, panel: str, kind: str, ext: str) -> Path:
@@ -268,14 +313,27 @@ def export_path(slug: str, panel: str, kind: str, ext: str) -> Path:
     return root() / slug / "exports" / f"r{rev}_{panel}_{kind}{ext}"
 
 
-EXPORT_FORMATS = {"csv": ("CSV", ".csv"), "tsv": ("TSV", ".tsv"),
-                  "idt": ("IDT order", ".csv"), "plate": ("IDT plates + pooling", ".csv"),
-                  "fasta": ("FASTA", ".fa")}
+EXPORT_FORMATS = {
+    "csv": ("CSV", ".csv"),
+    "tsv": ("TSV", ".tsv"),
+    "idt": ("IDT order", ".csv"),
+    "plate": ("IDT plates + pooling", ".csv"),
+    "fasta": ("FASTA", ".fa"),
+}
 
 # Prices default to 0 ("not entered"): the estimate is never based on invented prices.
-ORDER_DEFAULTS = {"plate_size": 96, "scale": "4 nmole Ultramer DNA Plate Oligo",
-                  "purification": "Standard Desalting", "stock_um": 100.0, "per_probe_um": 1.0, "pool_ul": 100.0,
-                  "currency": "SEK", "per_dna_base": 0.0, "per_rna_base": 0.0, "per_phos": 0.0}
+ORDER_DEFAULTS = {
+    "plate_size": 96,
+    "scale": "4 nmole Ultramer DNA Plate Oligo",
+    "purification": "Standard Desalting",
+    "stock_um": 100.0,
+    "per_probe_um": 1.0,
+    "pool_ul": 100.0,
+    "currency": "SEK",
+    "per_dna_base": 0.0,
+    "per_rna_base": 0.0,
+    "per_phos": 0.0,
+}
 ORDERED_FIELDS = ("arm3", "arm5", "rn_bases", "lbar_seq", "idt_notation")
 
 
@@ -285,25 +343,40 @@ def order_settings(meta: dict) -> dict:
 
 def _export_plates(slug: str, panel: str, group: list, settings: dict) -> str:
     from export import plates
+
     rows = plates.layout(group, int(settings["plate_size"]))
-    form = plates.order_form(rows, group, f"{slug}_{panel}", settings["scale"], settings["purification"])
+    form = plates.order_form(
+        rows, group, f"{slug}_{panel}", settings["scale"], settings["purification"]
+    )
     path = export_path(slug, panel, "plate_order", ".csv")
     with open(path, "w", newline="", encoding="utf-8-sig") as f:  # BOM so Excel reads µ correctly
         csv.writer(f).writerows([plates.ORDER_COLUMNS] + form)
     log(slug, "exported", path.name)
     line = f"{len({r['plate'] for r in rows})} × {settings['plate_size']}-well plate(s), "
     try:  # a pool that doesn't fit must not block the order itself
-        pool = plates.pooling(rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"])
+        pool = plates.pooling(
+            rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"]
+        )
     except ValueError as e:
         line += f"no pooling sheet ({e})"
     else:
         path = export_path(slug, panel, "pooling", ".csv")
-        plates.write(path, pool, [("plate", "Plate"), ("well", "Well"), ("name", "Name"),
-                                  ("volume_ul", f'Volume (µL) for {settings["pool_ul"]:g} µL pool')])
+        plates.write(
+            path,
+            pool,
+            [
+                ("plate", "Plate"),
+                ("well", "Well"),
+                ("name", "Name"),
+                ("volume_ul", f"Volume (µL) for {settings['pool_ul']:g} µL pool"),
+            ],
+        )
         log(slug, "exported", path.name)
         line += f"{pool[0]['volume_ul']:g} µL of each {settings['stock_um']:g} µM stock per pool"
     if settings["per_dna_base"] or settings["per_rna_base"] or settings["per_phos"]:
-        total = plates.cost(group, settings["per_dna_base"], settings["per_rna_base"], settings["per_phos"])
+        total = plates.cost(
+            group, settings["per_dna_base"], settings["per_rna_base"], settings["per_phos"]
+        )
         line += f"; estimated {total:,.2f} {settings['currency']} at your prices"
     else:
         line += "; enter your IDT prices for a cost estimate"
@@ -319,16 +392,23 @@ def order_diff(slug: str) -> dict:
         return {}
     snap = json.loads(path.read_text(encoding="utf-8"))
     then = {p["id"]: p for p in snap["probes"]}
-    now = {p["id"]: p["probe"] for p in load_probes(slug)
-           if p["state"] != "removed" and p["panel"] in snap["panels"]
-           and (p["probe"].passes_qc or not snap.get("passing_only", True))}  # same filter as the order
+    now = {
+        p["id"]: p["probe"]
+        for p in load_probes(slug)
+        if p["state"] != "removed"
+        and p["panel"] in snap["panels"]
+        and (p["probe"].passes_qc or not snap.get("passing_only", True))
+    }  # same filter as the order
     changed = {}
     for i in then.keys() & now.keys():
         fields = [f for f in ORDERED_FIELDS if then[i].get(f) != getattr(now[i], f)]
         if fields:
             changed[i] = fields
-    return {"added": sorted(now.keys() - then.keys()), "removed": sorted(then.keys() - now.keys()),
-            "changed": dict(sorted(changed.items()))}
+    return {
+        "added": sorted(now.keys() - then.keys()),
+        "removed": sorted(then.keys() - now.keys()),
+        "changed": dict(sorted(changed.items())),
+    }
 
 
 def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
@@ -339,11 +419,14 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
     """
     from export.csv_export import export_csv, export_tsv
     from export.idt_export import export_idt_order
+
     live = [p for p in load_probes(slug) if p["state"] != "removed"]
     settings = order_settings(load_meta(slug))
     lines, ordered = [], {}  # panel -> the live entries that went into the order
     for panel in sorted({p["panel"] for p in live}):
-        entries = [p for p in live if p["panel"] == panel and (p["probe"].passes_qc or not passing_only)]
+        entries = [
+            p for p in live if p["panel"] == panel and (p["probe"].passes_qc or not passing_only)
+        ]
         group = [p["probe"] for p in entries]
         if not group:
             continue
@@ -357,8 +440,10 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
                 export_idt_order(group, path)
                 ordered[panel] = entries
             elif fmt == "plate":
-                lines.append(f"{panel.capitalize()} panel: {len(group)} probes → "
-                             + _export_plates(slug, panel, group, settings))
+                lines.append(
+                    f"{panel.capitalize()} panel: {len(group)} probes → "
+                    + _export_plates(slug, panel, group, settings)
+                )
                 ordered[panel] = entries
                 continue
             else:
@@ -374,16 +459,26 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
         meta = load_meta(slug)
         meta["ordered_revision"] = meta["revision"]
         meta["ordered_snapshot"] = f"ordered_r{meta['revision']}.json"
-        _write_json(root() / slug / meta["ordered_snapshot"],
-                    {"panels": sorted(ordered), "passing_only": passing_only, "probes": [
-                        {"id": p["id"], **{f: getattr(p["probe"], f) for f in ORDERED_FIELDS}}
-                        for entries in ordered.values() for p in entries]})
+        _write_json(
+            root() / slug / meta["ordered_snapshot"],
+            {
+                "panels": sorted(ordered),
+                "passing_only": passing_only,
+                "probes": [
+                    {"id": p["id"], **{f: getattr(p["probe"], f) for f in ORDERED_FIELDS}}
+                    for entries in ordered.values()
+                    for p in entries
+                ],
+            },
+        )
         save_meta(slug, meta)
     return lines or ["No probes to export."]
 
 
 def exports(slug: str) -> list[Path]:
-    return sorted((root() / slug / "exports").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return sorted(
+        (root() / slug / "exports").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
 
 
 def _write_json(path: Path, data) -> None:

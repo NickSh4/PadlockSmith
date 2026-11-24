@@ -13,13 +13,17 @@ off-targets gets ordered as if it were clean. So:
 ``None`` propagates to ``QCReport.blast_pass``, which is already Optional,
 and exports render it as blank rather than as a pass.
 """
+
 from __future__ import annotations
+
 import logging
-import subprocess
-import shutil
-import tempfile
 import os
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+
 from core.cache import get_blast_cache, make_cache_key
 from core.errors import BlastUnavailable, ExternalToolError
 
@@ -47,7 +51,7 @@ class BlastHit:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "BlastHit":
+    def from_dict(cls, d: dict) -> BlastHit:
         return cls(**d)
 
 
@@ -58,6 +62,7 @@ def blast_available() -> bool:
 def _db_stamp(db: str) -> str:
     """Newest mtime of the DB's files, so a rebuild at the same path invalidates the cache."""
     import glob
+
     times = [os.path.getmtime(f) for f in glob.glob(glob.escape(db) + ".*")]
     return str(max(times)) if times else ""
 
@@ -80,7 +85,10 @@ def run_blast_many(
     out: dict[str, list[BlastHit]] = {}
     cache = get_blast_cache() if use_cache else None
     stamp = _db_stamp(db)
-    keys = {q: make_cache_key(q, db, stamp, "minus", str(identity_threshold), str(min_aligned)) for q in seqs}
+    keys = {
+        q: make_cache_key(q, db, stamp, "minus", str(identity_threshold), str(min_aligned))
+        for q in seqs
+    }
     for q in seqs:
         cached = cache.get(keys[q]) if cache else None
         if cached is not None:
@@ -108,14 +116,22 @@ def run_blast_many(
         # gate, not the E-value.
         cmd = [
             "blastn",
-            "-task", "blastn-short",
-            "-query", query_file,
-            "-db", db,
-            "-outfmt", "6 qseqid sseqid pident length mismatch evalue sstrand",
-            "-strand", "minus",
-            "-dust", "no",
-            "-evalue", "100",
-            "-max_target_seqs", "5000",
+            "-task",
+            "blastn-short",
+            "-query",
+            query_file,
+            "-db",
+            db,
+            "-outfmt",
+            "6 qseqid sseqid pident length mismatch evalue sstrand",
+            "-strand",
+            "minus",
+            "-dust",
+            "no",
+            "-evalue",
+            "100",
+            "-max_target_seqs",
+            "5000",
         ]
         if remote:
             cmd.append("-remote")
@@ -126,19 +142,17 @@ def run_blast_many(
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as e:
             raise ExternalToolError(
-                f"blastn timed out after {timeout}s on db={db}",
-                tool="blastn") from e
+                f"blastn timed out after {timeout}s on db={db}", tool="blastn"
+            ) from e
         except FileNotFoundError as e:
             raise BlastUnavailable() from e
         except OSError as e:
-            raise ExternalToolError(f"could not launch blastn: {e}",
-                                    tool="blastn") from e
+            raise ExternalToolError(f"could not launch blastn: {e}", tool="blastn") from e
 
         if result.returncode != 0:
             stderr = (result.stderr or "").strip().splitlines()
             detail = stderr[-1] if stderr else f"exit code {result.returncode}"
-            raise ExternalToolError(f"blastn failed on db={db}: {detail}",
-                                    tool="blastn")
+            raise ExternalToolError(f"blastn failed on db={db}: {detail}", tool="blastn")
 
         found: dict[str, list[BlastHit]] = {q: [] for q in todo}
         for line in result.stdout.strip().splitlines():
@@ -173,14 +187,22 @@ def run_blast_many(
             pass
 
 
-def run_blast(sequence: str, db: str = "refseq_mrna", identity_threshold: float = 85.0,
-              min_aligned: int = 15, remote: bool = False, use_cache: bool = True) -> list[BlastHit]:
+def run_blast(
+    sequence: str,
+    db: str = "refseq_mrna",
+    identity_threshold: float = 85.0,
+    min_aligned: int = 15,
+    remote: bool = False,
+    use_cache: bool = True,
+) -> list[BlastHit]:
     """blastn for one arm (see run_blast_many)."""
-    return run_blast_many([sequence], db, identity_threshold, min_aligned, remote, use_cache)[sequence]
+    return run_blast_many([sequence], db, identity_threshold, min_aligned, remote, use_cache)[
+        sequence
+    ]
 
 
 def check_arms_specificity(
-    arms: list[tuple[str, object]],
+    arms: Sequence[tuple[str, str | Iterable[str]]],
     identity_threshold: float = 85.0,
     min_aligned: int = 15,
     databases: list[str] | None = None,
@@ -188,14 +210,28 @@ def check_arms_specificity(
 ) -> list[tuple[bool | None, list[str], int]]:
     """check_arm_specificity for many (arm, own transcript IDs) pairs, one blastn run per DB."""
     if not blast_available():
-        return [(None, ["BLAST not available locally; specificity UNKNOWN "
-                        "(install BLAST+ or use the k-mer prefilter)"], 0) for _ in arms]
+        return [
+            (
+                None,
+                [
+                    "BLAST not available locally; specificity UNKNOWN "
+                    "(install BLAST+ or use the k-mer prefilter)"
+                ],
+                0,
+            )
+            for _ in arms
+        ]
     own = [[ids] if isinstance(ids, str) else list(ids) for _, ids in arms]
     results: list[list] = [[True, [], 0] for _ in arms]
     for db in databases or ["refseq_mrna"]:
         try:
-            hits = run_blast_many([a for a, _ in arms], db=db, identity_threshold=identity_threshold,
-                                  min_aligned=min_aligned, use_cache=use_cache)
+            hits = run_blast_many(
+                [a for a, _ in arms],
+                db=db,
+                identity_threshold=identity_threshold,
+                min_aligned=min_aligned,
+                use_cache=use_cache,
+            )
         except (BlastUnavailable, ExternalToolError) as e:
             # Could not determine specificity against this database.
             log.warning("BLAST failed on db=%s: %s", db, e)
@@ -208,8 +244,11 @@ def check_arms_specificity(
             r[2] += len(off)
             if off and r[0] is not None:
                 r[0] = False
-            r[1] += [f"Off-target in {db}: {h.subject_id} ({h.identity:.1f}% over {h.aligned_length}nt, "
-                     f"{h.strand})" for h in off[:3]]
+            r[1] += [
+                f"Off-target in {db}: {h.subject_id} ({h.identity:.1f}% over {h.aligned_length}nt, "
+                f"{h.strand})"
+                for h in off[:3]
+            ]
     for r in results:
         if r[0] is True and not r[1]:
             r[1].append("BLAST specificity OK (no significant off-targets)")
@@ -238,8 +277,9 @@ def check_arm_specificity(
     target_transcript_id may be one ID or a collection (all isoforms of the
     target gene); hits on any of them are on-target.
     """
-    return check_arms_specificity([(arm_seq, target_transcript_id)], identity_threshold,
-                                  min_aligned, databases, use_cache)[0]
+    return check_arms_specificity(
+        [(arm_seq, target_transcript_id)], identity_threshold, min_aligned, databases, use_cache
+    )[0]
 
 
 def build_db(fasta: str, out_dir=None) -> str:
@@ -249,7 +289,9 @@ def build_db(fasta: str, out_dir=None) -> str:
     DB from the same source (NCBI RefSeq vs Ensembl) the probes are designed from.
     """
     from pathlib import Path
+
     from core.cache import CACHE_DIR
+
     src = Path(fasta)
     if not src.is_file():
         raise ExternalToolError(f"FASTA not found: {fasta}", tool="makeblastdb")
@@ -258,14 +300,19 @@ def build_db(fasta: str, out_dir=None) -> str:
     out = Path(out_dir or CACHE_DIR / "blastdb") / src.stem
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
-        result = subprocess.run(["makeblastdb", "-in", str(src), "-dbtype", "nucl", "-parse_seqids",
-                                 "-out", str(out)], capture_output=True, text=True, timeout=3600)
+        result = subprocess.run(
+            ["makeblastdb", "-in", str(src), "-dbtype", "nucl", "-parse_seqids", "-out", str(out)],
+            capture_output=True,
+            text=True,
+            timeout=3600,
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ExternalToolError(f"could not run makeblastdb: {e}", tool="makeblastdb") from e
     if result.returncode != 0:
         lines = (result.stderr or result.stdout or "").strip().splitlines()
-        raise ExternalToolError(f"makeblastdb failed: {lines[-1] if lines else result.returncode}",
-                                tool="makeblastdb")
+        raise ExternalToolError(
+            f"makeblastdb failed: {lines[-1] if lines else result.returncode}", tool="makeblastdb"
+        )
     with open(src, encoding="utf-8", errors="replace") as f:
         first = next((line for line in f if line.startswith(">")), ">")
     Path(str(out) + ".source").write_text(_id_source(first[1:]), encoding="utf-8")
@@ -275,6 +322,7 @@ def build_db(fasta: str, out_dir=None) -> str:
 def _id_source(seq_id: str) -> str:
     """'NCBI_RefSeq' for NM_/XM_/NR_/XR_ IDs, 'Ensembl' for ENS…T IDs, else ''."""
     import re
+
     if re.match(r"[NX][MR]_", seq_id):
         return "NCBI_RefSeq"
     return "Ensembl" if re.match(r"ENS[A-Z]*T\d", seq_id) else ""
@@ -283,12 +331,15 @@ def _id_source(seq_id: str) -> str:
 def source_mismatch(db: str, design_source: str) -> str:
     """A warning when a DB built here holds IDs from another source than the design, else ''."""
     from pathlib import Path
+
     try:
         built = Path(db + ".source").read_text(encoding="utf-8").strip()
     except OSError:
         return ""  # built elsewhere: unknown, so no warning
     if built and design_source in ("NCBI_RefSeq", "Ensembl") and built != design_source:
-        return (f"This BLAST database has {built} IDs but the project designs from {design_source}: "
-                "every probe would show off-targets on its own gene. Build the DB from a "
-                f"{design_source} transcript FASTA.")
+        return (
+            f"This BLAST database has {built} IDs but the project designs from {design_source}: "
+            "every probe would show off-targets on its own gene. Build the DB from a "
+            f"{design_source} transcript FASTA."
+        )
     return ""

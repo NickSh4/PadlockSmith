@@ -9,9 +9,11 @@ The UI is the NiceGUI/HTML web app under `ui_web/`. The backend modules
     python app.py --light         Light theme (dark is the default)
     python app.py --headless      Verify all imports without opening a window
 """
+
 from __future__ import annotations
-import sys
+
 import os
+import sys
 
 # Ensure the package root is on sys.path
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +24,7 @@ if _HERE not in sys.path:
 def main(native: bool = False, light: bool = False) -> None:
     """Launch the Padlock Probe Designer web UI."""
     from ui_web.main import run as run_web
+
     run_web(native=native, light=light)
 
 

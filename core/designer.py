@@ -2,20 +2,28 @@
 
 ALL decisions use ActiveRestraints, never fixed constants.
 """
+
 from __future__ import annotations
+
 import datetime
-from typing import Optional
-from data.models import (
-    ProbeTarget, ProbeCandidate, RestraintsProfile, ActiveRestraints,
-    Protocol, ANCHORS, ProvenanceMetadata, QCReport, APP_VERSION
-)
-from core.sequence import reverse_complement, gc_content, max_homopolymer, mRNA_base_to_rN
-from core.tm import arm_tm
+
 from core.protocols import get_strategy
-from core.scoring import compute_score, rank_candidates
+from core.scoring import rank_candidates
+from core.sequence import gc_content, max_homopolymer, mRNA_base_to_rN, reverse_complement
+from core.tm import arm_tm
+from data.models import (
+    ANCHORS,
+    APP_VERSION,
+    ActiveRestraints,
+    ProbeCandidate,
+    ProbeTarget,
+    Protocol,
+    ProvenanceMetadata,
+    QCReport,
+    RestraintsProfile,
+)
 from qc.kmer import KmerIndex, update_qc_report_kmer
 from qc.structure import check_hairpin
-
 
 #: Sentinel so callers can pass ``top_n=None`` to mean "return every ranked
 #: candidate", while the default still honours ``RestraintsProfile.top_n_per_gene``.
@@ -30,9 +38,9 @@ def design_probes(
     lbar_seq: str = "N" * 20,
     anchor_name: str = "Anchor1",
     strict: bool = False,
-    kmer_index: Optional[KmerIndex] = None,
+    kmer_index: KmerIndex | None = None,
     enable_provenance: bool = False,
-    tile_step: Optional[int] = None,
+    tile_step: int | None = None,
     top_n=_USE_PROFILE_TOP_N,
 ) -> tuple[list[ProbeCandidate], dict]:
     """Design probe candidates for a single target.
@@ -53,15 +61,13 @@ def design_probes(
     strategy = get_strategy(protocol)
     anchor = ANCHORS.get(anchor_name, ANCHORS["Anchor1"])
 
-    mrna = target.mrna_sequence
     tstart = target.target_start
-    tend = target.target_end
     tseq = target.target_seq
     tw = len(tseq)
 
     has_rn_gap = protocol in (Protocol.KOD, Protocol.T4RNL2)
     gap = 1 if has_rn_gap else 0
-    candidates = []
+    candidates: list[ProbeCandidate] = []
     max_candidates = r.max_candidates_per_target
 
     # ── Junction tiling ──────────────────────────────────────────────
@@ -111,8 +117,7 @@ def design_probes(
                 if _site_count >= per_site_cap:
                     break
                 avail_5 = tw - arm5_start
-                for arm5_len in range(r.arm_length_min,
-                                      min(avail_5, r.arm_length_max) + 1):
+                for arm5_len in range(r.arm_length_min, min(avail_5, r.arm_length_max) + 1):
                     if _site_count >= per_site_cap or len(candidates) >= max_candidates:
                         break
                     _n_tested += 1
@@ -121,8 +126,8 @@ def design_probes(
                         _fail_arm_delta += 1
                         continue
 
-                    mrna_3prime = tseq[jpos - arm3_len:jpos]
-                    mrna_5prime = tseq[arm5_start:arm5_start + arm5_len]
+                    mrna_3prime = tseq[jpos - arm3_len : jpos]
+                    mrna_5prime = tseq[arm5_start : arm5_start + arm5_len]
 
                     # CRITICAL: arms are COMPLEMENT of mRNA (not identical)
                     arm3 = reverse_complement(mrna_3prime)
@@ -144,8 +149,7 @@ def design_probes(
                     # not library defaults — see RestraintsProfile.na_conc.
                     tm3 = arm_tm(arm3, r)
                     tm5 = arm_tm(arm5, r)
-                    if not (r.tm_min <= tm3 <= r.tm_max
-                            and r.tm_min <= tm5 <= r.tm_max):
+                    if not (r.tm_min <= tm3 <= r.tm_max and r.tm_min <= tm5 <= r.tm_max):
                         _fail_tm_range += 1
                         continue
                     if abs(tm3 - tm5) > r.tm_delta_max:
@@ -154,8 +158,9 @@ def design_probes(
 
                     # K-mer prefilter (Phase 2)
                     qc = QCReport()
-                    update_qc_report_kmer(qc, arm5, arm3, target.gene_symbol,
-                                          kmer_index, r.kmer_max_hits)
+                    update_qc_report_kmer(
+                        qc, arm5, arm3, target.gene_symbol, kmer_index, r.kmer_max_hits
+                    )
 
                     # Skip if k-mer prefilter fails in strict mode
                     if strict and qc.kmer_pass is False:
@@ -191,7 +196,8 @@ def design_probes(
                     # Per arm: on the whole ~80 nt probe the heuristic finds a stem in nearly every sequence.
                     hp_pass, hp_dg, _hp_msg = min(
                         (check_hairpin(a, r.hairpin_dg_threshold) for a in (arm3, arm5)),
-                        key=lambda h: h[1])
+                        key=lambda h: h[1],
+                    )
                     c.qc_report.hairpin_pass = hp_pass
                     c.qc_report.hairpin_dg = hp_dg
                     c.hairpin_dg = hp_dg
@@ -208,8 +214,7 @@ def design_probes(
                             restraints_version=r.version,
                             transcript_source="",
                             transcript_id=target.transcript_id,
-                            design_timestamp=datetime.datetime.now(
-                                datetime.timezone.utc).isoformat(),
+                            design_timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
                         )
 
                     candidates.append(c)
@@ -232,14 +237,13 @@ def design_probes(
     # Callers that do their own spacing-aware selection (the pipeline) pass
     # top_n=None so ranking does not discard spatially diverse candidates
     # before select_non_overlapping() has seen them.
-    effective_top_n = (r.top_n_per_gene if top_n is _USE_PROFILE_TOP_N else top_n)
+    effective_top_n = r.top_n_per_gene if top_n is _USE_PROFILE_TOP_N else top_n
     candidates = rank_candidates(candidates, r, top_n=effective_top_n)
 
     return candidates, _diag
 
 
-def _validate_candidate(c: ProbeCandidate, r: RestraintsProfile,
-                        strategy, strict: bool):
+def _validate_candidate(c: ProbeCandidate, r: RestraintsProfile, strategy, strict: bool):
     """Run validation; populate qc_errors and qc_warnings."""
     issues_5 = strategy.validate_arm(c.arm5, "5' arm", r)
     issues_3 = strategy.validate_arm(c.arm3, "3' arm", r)
@@ -247,27 +251,37 @@ def _validate_candidate(c: ProbeCandidate, r: RestraintsProfile,
     # Junction validation: arm5[-1] is the base before rN (or 3' probe end),
     # arm3[0] is the base after 5'-P
     if c.arm5:
-        jcat, jmsg = strategy.validate_junction(
-            c.arm5[-1], c.arm3[0] if c.arm3 else "", r
-        )
+        jcat, jmsg = strategy.validate_junction(c.arm5[-1], c.arm3[0] if c.arm3 else "", r)
         if jcat == "nonpreferred":
             issues_3.append(("warning", jmsg))
 
     # Total length
     total = c.total_length
     if total < r.total_probe_length_min or total > r.total_probe_length_max:
-        issues_5.append(("warning",
-            f"Total probe length {total} outside [{r.total_probe_length_min}, {r.total_probe_length_max}]"))
+        issues_5.append(
+            (
+                "warning",
+                f"Total probe length {total} outside [{r.total_probe_length_min}, {r.total_probe_length_max}]",
+            )
+        )
 
     # K-mer warnings
     if c.qc_report.kmer_pass is False:
-        issues_5.append(("warning",
-            f"K-mer prefilter: arm5={c.qc_report.kmer_hits_arm5}, arm3={c.qc_report.kmer_hits_arm3} off-target hits"))
+        issues_5.append(
+            (
+                "warning",
+                f"K-mer prefilter: arm5={c.qc_report.kmer_hits_arm5}, arm3={c.qc_report.kmer_hits_arm3} off-target hits",
+            )
+        )
 
     # Hairpin warnings
     if c.qc_report.hairpin_pass is False:
-        issues_5.append(("warning",
-            f"Hairpin ΔG={c.qc_report.hairpin_dg:.1f} kcal/mol (threshold {r.hairpin_dg_threshold})"))
+        issues_5.append(
+            (
+                "warning",
+                f"Hairpin ΔG={c.qc_report.hairpin_dg:.1f} kcal/mol (threshold {r.hairpin_dg_threshold})",
+            )
+        )
 
     for level, msg in issues_5 + issues_3:
         if level == "error" or (strict and level == "warning"):
@@ -291,9 +305,9 @@ def design_variant_probes(
     lbar_id: str = "",
     lbar_seq: str = "N" * 20,
     anchor_name: str = "Anchor1",
-    kmer_index: Optional[KmerIndex] = None,
+    kmer_index: KmerIndex | None = None,
     enable_provenance: bool = False,
-    lbar_seq_wt: Optional[str] = None,
+    lbar_seq_wt: str | None = None,
 ) -> list[ProbeCandidate]:
     """Design allele-specific probes with junction locked at the variant position.
 
@@ -390,8 +404,8 @@ def design_variant_probes(
                 if abs(arm5_len - arm3_len) > r.arm_length_delta_max:
                     continue
 
-                mrna_3prime = tseq[jpos - arm3_len:jpos]
-                mrna_5prime = tseq[arm5_start:arm5_start + arm5_len]
+                mrna_3prime = tseq[jpos - arm3_len : jpos]
+                mrna_5prime = tseq[arm5_start : arm5_start + arm5_len]
 
                 arm3 = reverse_complement(mrna_3prime)
                 arm5 = reverse_complement(mrna_5prime)
@@ -417,8 +431,9 @@ def design_variant_probes(
 
                 # K-mer prefilter
                 qc = QCReport()
-                update_qc_report_kmer(qc, arm5, arm3, target.gene_symbol,
-                                      kmer_index, r.kmer_max_hits)
+                update_qc_report_kmer(
+                    qc, arm5, arm3, target.gene_symbol, kmer_index, r.kmer_max_hits
+                )
 
                 # Allele-specific rN (KOD/T4RNL2); SCRINSHOT carries the allele in arm3
                 rn = mRNA_base_to_rN(allele_base) if has_rn_gap else ""
@@ -449,7 +464,8 @@ def design_variant_probes(
                 # Per arm: on the whole ~80 nt probe the heuristic finds a stem in nearly every sequence.
                 hp_pass, hp_dg, hp_msg = min(
                     (check_hairpin(a, r.hairpin_dg_threshold) for a in (arm3, arm5)),
-                    key=lambda h: h[1])
+                    key=lambda h: h[1],
+                )
                 c.qc_report.hairpin_pass = hp_pass
                 c.qc_report.hairpin_dg = hp_dg
                 c.hairpin_dg = hp_dg
@@ -465,7 +481,7 @@ def design_variant_probes(
                         restraints_version=r.version,
                         transcript_source="",
                         transcript_id=target.transcript_id,
-                        design_timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        design_timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
                     )
 
                 candidates.append(c)
@@ -481,4 +497,4 @@ def _junction_score(c: ProbeCandidate, strategy, r: RestraintsProfile) -> int:
     if not c.arm3 or not c.arm5:
         return 0
     # arm5[-1] = base before rN (probe 3' end), arm3[0] = base after 5'-P
-    return strategy.score_junction(c.arm5[-1], c.arm3[0], r)
+    return int(strategy.score_junction(c.arm5[-1], c.arm3[0], r))

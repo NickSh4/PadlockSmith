@@ -9,6 +9,7 @@ sheet — a pipetting or OT2 protocol. Worth knowing that the insituLOH_v2 sheet
 shipped was filled row-wise (A1, A2, A3), so confirm which your protocols expect before
 trusting this one.
 """
+
 from __future__ import annotations
 
 import csv
@@ -24,12 +25,35 @@ PLATES = {96: (8, 12), 384: (16, 24)}
 # in IDT's plate order template (Instructions sheet and the scale drop-down).
 SCALES = {
     "25 nmole DNA Plate Oligo": ((15, 60), ["Standard Desalting"]),
-    "100 nmole DNA Plate Oligo": ((15, 90), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
-                                             "RNase-Free HPLC Purification"]),
-    "250 nmole DNA Plate Oligo": ((5, 100), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
-                                             "RNase-Free HPLC Purification", "IE-HPLC Purification"]),
-    "1 umole DNA Plate Oligo": ((5, 100), ["Standard Desalting", "PAGE Purification", "HPLC Purification",
-                                           "RNase-Free HPLC Purification", "IE-HPLC Purification"]),
+    "100 nmole DNA Plate Oligo": (
+        (15, 90),
+        [
+            "Standard Desalting",
+            "PAGE Purification",
+            "HPLC Purification",
+            "RNase-Free HPLC Purification",
+        ],
+    ),
+    "250 nmole DNA Plate Oligo": (
+        (5, 100),
+        [
+            "Standard Desalting",
+            "PAGE Purification",
+            "HPLC Purification",
+            "RNase-Free HPLC Purification",
+            "IE-HPLC Purification",
+        ],
+    ),
+    "1 umole DNA Plate Oligo": (
+        (5, 100),
+        [
+            "Standard Desalting",
+            "PAGE Purification",
+            "HPLC Purification",
+            "RNase-Free HPLC Purification",
+            "IE-HPLC Purification",
+        ],
+    ),
     # None = no length check. These are the scales a padlock with an rN actually needs,
     # so they are also the ones that go unvalidated — fill in the real ranges from your
     # copy of IDT's form rather than leaving the gap silent.
@@ -41,9 +65,20 @@ SCALES = {
     "PAGE Ultramer Plate Oligo": ((45, 200), ["PAGE Purification"]),
 }
 # Header of the order table (row 34) in IDT's Plate Order Form, in order.
-ORDER_COLUMNS = ["Plate Name", "Well Position", "Sequence Name", "Sequence", "Scale", "Purification",
-                 "Normalization Style", "Quantity (nmoles)", "Concentration (µM)", "Volume\n (µL)",
-                 "Buffer", "Notes"]
+ORDER_COLUMNS = [
+    "Plate Name",
+    "Well Position",
+    "Sequence Name",
+    "Sequence",
+    "Scale",
+    "Purification",
+    "Normalization Style",
+    "Quantity (nmoles)",
+    "Concentration (µM)",
+    "Volume\n (µL)",
+    "Buffer",
+    "Notes",
+]
 
 
 def wells(size: int = 96) -> list[str]:
@@ -55,8 +90,15 @@ def layout(probes: list[ProbeCandidate], size: int = 96) -> list[dict]:
     """[{plate, well, name, sequence}] — a new plate starts when one is full."""
     check_barcodes(probes)
     ws = wells(size)
-    return [{"plate": i // len(ws) + 1, "well": ws[i % len(ws)], "name": order_name(c, i),
-             "sequence": c.idt_notation.replace(" ", "")} for i, c in enumerate(probes)]
+    return [
+        {
+            "plate": i // len(ws) + 1,
+            "well": ws[i % len(ws)],
+            "name": order_name(c, i),
+            "sequence": c.idt_notation.replace(" ", ""),
+        }
+        for i, c in enumerate(probes)
+    ]
 
 
 def length(c: ProbeCandidate) -> int:
@@ -64,24 +106,46 @@ def length(c: ProbeCandidate) -> int:
     return len(re.sub(r"/[^/]*/|\s|r(?=[ACGU])", "", c.idt_notation))
 
 
-def order_form(rows: list[dict], probes: list[ProbeCandidate], plate_prefix: str,
-               scale: str, purification: str) -> list[list]:
+def order_form(
+    rows: list[dict], probes: list[ProbeCandidate], plate_prefix: str, scale: str, purification: str
+) -> list[list]:
     """Rows for IDT's Plate Order Form table; raises if a probe doesn't fit the scale."""
     if scale not in SCALES:
         raise ValueError(f"Unknown IDT scale: {scale}")
     lengths, purifications = SCALES[scale]
     if purification not in purifications:
-        raise ValueError(f"{purification} isn't offered for {scale} (choose {', '.join(purifications)})")
+        raise ValueError(
+            f"{purification} isn't offered for {scale} (choose {', '.join(purifications)})"
+        )
     if lengths:
-        bad = [f"{r['name']} ({length(c)} nt)" for r, c in zip(rows, probes)
-               if not lengths[0] <= length(c) <= lengths[1]]
+        bad = [
+            f"{r['name']} ({length(c)} nt)"
+            for r, c in zip(rows, probes)
+            if not lengths[0] <= length(c) <= lengths[1]
+        ]
         if bad:
-            raise ValueError(f"{scale} takes {lengths[0]}-{lengths[1]} bases; too long or short: "
-                             + ", ".join(bad[:4]) + (" …" if len(bad) > 4 else ""))
-    return [[f"{plate_prefix} plate {r['plate']}", r["well"], r["name"], r["sequence"], scale, purification,
-             "Full Yield", "", "", "", "",
-             "contains RNA base (rN)" if re.search(r"r[ACGU]", c.idt_notation) else ""]
-            for r, c in zip(rows, probes)]
+            raise ValueError(
+                f"{scale} takes {lengths[0]}-{lengths[1]} bases; too long or short: "
+                + ", ".join(bad[:4])
+                + (" …" if len(bad) > 4 else "")
+            )
+    return [
+        [
+            f"{plate_prefix} plate {r['plate']}",
+            r["well"],
+            r["name"],
+            r["sequence"],
+            scale,
+            purification,
+            "Full Yield",
+            "",
+            "",
+            "",
+            "",
+            "contains RNA base (rN)" if re.search(r"r[ACGU]", c.idt_notation) else "",
+        ]
+        for r, c in zip(rows, probes)
+    ]
 
 
 def pooling(rows: list[dict], stock_um: float, per_probe_um: float, pool_ul: float) -> list[dict]:
@@ -92,22 +156,37 @@ def pooling(rows: list[dict], stock_um: float, per_probe_um: float, pool_ul: flo
     water = pool_ul - each * len(rows)
     if water < 0:
         most = int(stock_um / per_probe_um)
-        raise ValueError(f"{len(rows)} probes at {per_probe_um:g} µM each from {stock_um:g} µM stocks "
-                         f"don't fit in {pool_ul:g} µL (at most {most} probes). Lower the per-probe "
-                         "concentration or split the pool.")
+        raise ValueError(
+            f"{len(rows)} probes at {per_probe_um:g} µM each from {stock_um:g} µM stocks "
+            f"don't fit in {pool_ul:g} µL (at most {most} probes). Lower the per-probe "
+            "concentration or split the pool."
+        )
     out = [{**r, "volume_ul": round(each, 2)} for r in rows]
-    out.append({"plate": "", "well": "", "name": "water / buffer", "sequence": "", "volume_ul": round(water, 2)})
+    out.append(
+        {
+            "plate": "",
+            "well": "",
+            "name": "water / buffer",
+            "sequence": "",
+            "volume_ul": round(water, 2),
+        }
+    )
     return out
 
 
-def cost(probes: list[ProbeCandidate], per_dna_base: float, per_rna_base: float,
-         per_phos: float) -> float:
+def cost(
+    probes: list[ProbeCandidate], per_dna_base: float, per_rna_base: float, per_phos: float
+) -> float:
     """Sum of bases x unit price plus the 5'-phosphate fee per oligo, at the prices you entered."""
     total = 0.0
     for c in probes:
         n_rna = len(re.findall(r"r[ACGU]", c.idt_notation))
         n_dna = len(re.sub(r"/[^/]*/|r[ACGU]|\s", "", c.idt_notation))
-        total += n_dna * per_dna_base + n_rna * per_rna_base + (per_phos if "/5Phos/" in c.idt_notation else 0)
+        total += (
+            n_dna * per_dna_base
+            + n_rna * per_rna_base
+            + (per_phos if "/5Phos/" in c.idt_notation else 0)
+        )
     return round(total, 2)
 
 

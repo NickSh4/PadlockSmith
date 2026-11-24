@@ -1,11 +1,18 @@
 """Tests for sequence utilities."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.sequence import (
-    complement, reverse_complement, gc_content,
-    max_homopolymer, is_purine, dna_to_rna_notation,
-    mRNA_base_to_rN
+    complement,
+    dna_to_rna_notation,
+    gc_content,
+    is_purine,
+    max_homopolymer,
+    mRNA_base_to_rN,
+    reverse_complement,
 )
 
 

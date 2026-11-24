@@ -22,12 +22,11 @@ panels/
     lung.yaml
     ...
 """
+
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 try:
     import yaml  # PyYAML
@@ -37,9 +36,11 @@ except ImportError:
 
 # ── Data classes ──────────────────────────────────────────────
 
+
 @dataclass
 class Category:
     """A top-level icon category (e.g. 'immune', 'epithelial')."""
+
     id: str
     icon: str
     label: str
@@ -50,24 +51,26 @@ class Category:
 @dataclass
 class MutationTarget:
     """A single mutation to include in an SNV sub-panel."""
+
     gene: str
-    transcript_id: str = ""       # resolved later by PanelResolver
-    variant_pos: Optional[int] = None
+    transcript_id: str = ""  # resolved later by PanelResolver
+    variant_pos: int | None = None
     variant_ref: str = ""
     variant_alt: str = ""
-    cosmic_id: str = ""           # e.g. COSV99046718
+    cosmic_id: str = ""  # e.g. COSV99046718
     description: str = ""
 
 
 @dataclass
 class CellTypeSignature:
     """Marker + mutation signature for one cell type."""
+
     id: str
     label: str
     category: str
     species: str = "Homo sapiens"
     aliases: list[str] = field(default_factory=list)
-    markers: list[str] = field(default_factory=list)       # gene symbols
+    markers: list[str] = field(default_factory=list)  # gene symbols
     mutations: list[MutationTarget] = field(default_factory=list)
 
 
@@ -79,15 +82,14 @@ class PanelSpec:
       detection_genes  – gene symbols for gene-detection probes
       mutation_targets – MutationTarget objects for SNV probes
     """
+
     detection_genes: list[str] = field(default_factory=list)
     mutation_targets: list[MutationTarget] = field(default_factory=list)
     source_cell_types: list[str] = field(default_factory=list)
 
     @property
     def total_genes(self) -> int:
-        return len(self.detection_genes) + len(
-            {m.gene for m in self.mutation_targets}
-        )
+        return len(self.detection_genes) + len({m.gene for m in self.mutation_targets})
 
     def summary(self) -> str:
         lines = [
@@ -100,6 +102,7 @@ class PanelSpec:
 
 # ── YAML loader (handles missing PyYAML gracefully) ──────────
 
+
 def _load_yaml(path: Path) -> dict:
     """Load a YAML file.  Falls back to a minimal parser if PyYAML
     is not installed (good enough for CI / quick testing)."""
@@ -109,18 +112,19 @@ def _load_yaml(path: Path) -> dict:
 
     # Minimal fallback – only supports flat key: value
     import json
+
     # Try JSON first (some files may be JSON-compatible)
     text = path.read_text(encoding="utf-8")
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         raise ImportError(
-            "PyYAML is required to load cell-type panels.  "
-            "Install it with:  pip install pyyaml"
+            "PyYAML is required to load cell-type panels.  Install it with:  pip install pyyaml"
         )
 
 
 # ── Registry ──────────────────────────────────────────────────
+
 
 class PanelRegistry:
     """Central registry of cell-type categories and signatures.
@@ -138,8 +142,8 @@ class PanelRegistry:
             panels_dir = Path(__file__).parent
         self._root = Path(panels_dir)
         self._categories: list[Category] = []
-        self._cell_types: dict[str, CellTypeSignature] = {}   # id → sig
-        self._by_category: dict[str, list[str]] = {}           # cat_id → [ct_id]
+        self._cell_types: dict[str, CellTypeSignature] = {}  # id → sig
+        self._by_category: dict[str, list[str]] = {}  # cat_id → [ct_id]
         self._loaded = False
 
     # ── Lazy loading ──────────────────────────────────────────
@@ -156,13 +160,15 @@ class PanelRegistry:
             return
         data = _load_yaml(cat_file)
         for cid, info in data.get("categories", {}).items():
-            self._categories.append(Category(
-                id=cid,
-                icon=info.get("icon", "📌"),
-                label=info.get("label", cid.title()),
-                description=info.get("description", ""),
-                order=info.get("order", 99),
-            ))
+            self._categories.append(
+                Category(
+                    id=cid,
+                    icon=info.get("icon", "📌"),
+                    label=info.get("label", cid.title()),
+                    description=info.get("description", ""),
+                    order=info.get("order", 99),
+                )
+            )
         self._categories.sort(key=lambda c: c.order)
 
     def _load_cell_types(self):
@@ -177,15 +183,17 @@ class PanelRegistry:
                 mutations = []
                 for m in info.get("mutations", []):
                     if isinstance(m, dict):
-                        mutations.append(MutationTarget(
-                            gene=m.get("gene", ""),
-                            transcript_id=m.get("transcript_id", ""),
-                            variant_pos=m.get("pos"),
-                            variant_ref=m.get("ref", ""),
-                            variant_alt=m.get("alt", ""),
-                            cosmic_id=m.get("cosmic_id", ""),
-                            description=m.get("description", ""),
-                        ))
+                        mutations.append(
+                            MutationTarget(
+                                gene=m.get("gene", ""),
+                                transcript_id=m.get("transcript_id", ""),
+                                variant_pos=m.get("pos"),
+                                variant_ref=m.get("ref", ""),
+                                variant_alt=m.get("alt", ""),
+                                cosmic_id=m.get("cosmic_id", ""),
+                                description=m.get("description", ""),
+                            )
+                        )
                 sig = CellTypeSignature(
                     id=ct_id,
                     label=info.get("label", ct_id.replace("_", " ").title()),
@@ -234,10 +242,12 @@ class PanelRegistry:
             return []
         results = []
         for ct in self._cell_types.values():
-            if (q in ct.label.upper()
-                    or q in ct.id.upper()
-                    or any(q in a.upper() for a in ct.aliases)
-                    or any(q == g.upper() for g in ct.markers)):
+            if (
+                q in ct.label.upper()
+                or q in ct.id.upper()
+                or any(q in a.upper() for a in ct.aliases)
+                or any(q == g.upper() for g in ct.markers)
+            ):
                 results.append(ct)
         return results
 
@@ -259,7 +269,7 @@ class PanelRegistry:
         self._ensure_loaded()
 
         seen_genes: set[str] = set()
-        seen_mutations: set[str] = set()   # gene+pos+alt as dedup key
+        seen_mutations: set[str] = set()  # gene+pos+alt as dedup key
         det_genes: list[str] = []
         mut_targets: list[MutationTarget] = []
         source_cts: list[str] = []
@@ -305,22 +315,24 @@ class PanelRegistry:
         mutations = []
         for m in data.get("mutations", []):
             if isinstance(m, dict):
-                mutations.append(MutationTarget(
-                    gene=m.get("gene", ""),
-                    transcript_id=m.get("transcript_id", ""),
-                    variant_pos=m.get("pos"),
-                    variant_ref=m.get("ref", ""),
-                    variant_alt=m.get("alt", ""),
-                    cosmic_id=m.get("cosmic_id", ""),
-                    description=m.get("description", ""),
-                ))
+                mutations.append(
+                    MutationTarget(
+                        gene=m.get("gene", ""),
+                        transcript_id=m.get("transcript_id", ""),
+                        variant_pos=m.get("pos"),
+                        variant_ref=m.get("ref", ""),
+                        variant_alt=m.get("alt", ""),
+                        cosmic_id=m.get("cosmic_id", ""),
+                        description=m.get("description", ""),
+                    )
+                )
         return mutations
 
-    def add_mutations_to_panel(self, panel: PanelSpec,
-                                mutations: list[MutationTarget]) -> PanelSpec:
+    def add_mutations_to_panel(
+        self, panel: PanelSpec, mutations: list[MutationTarget]
+    ) -> PanelSpec:
         """Add extra mutations to an existing PanelSpec, deduplicating."""
-        seen = {f"{m.gene}:{m.variant_pos}:{m.variant_alt}"
-                for m in panel.mutation_targets}
+        seen = {f"{m.gene}:{m.variant_pos}:{m.variant_alt}" for m in panel.mutation_targets}
         for mt in mutations:
             key = f"{mt.gene}:{mt.variant_pos}:{mt.variant_alt}"
             if key not in seen:
@@ -333,8 +345,7 @@ class PanelRegistry:
     def summary_table(self) -> str:
         """Return a human-readable summary of the registry contents."""
         self._ensure_loaded()
-        lines = ["Category | Cell Types | Total Markers",
-                 "---------|------------|-------------"]
+        lines = ["Category | Cell Types | Total Markers", "---------|------------|-------------"]
         for cat in self._categories:
             cts = self.cell_types_in(cat.id)
             n_markers = sum(len(ct.markers) for ct in cts)

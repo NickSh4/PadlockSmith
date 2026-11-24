@@ -10,17 +10,17 @@ Usage:
     python benchmarks/run_benchmarks.py --tier all     # Everything
     python benchmarks/run_benchmarks.py --tier 1 --mpd-path /path/to/multi_padlock_design
 """
+
 from __future__ import annotations
 
 import argparse
 import csv
 import json
-import os
 import resource
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 BENCH_DIR = Path(__file__).parent
@@ -35,6 +35,7 @@ GENE_LISTS_DIR = BENCH_DIR / "gene_lists"
 @dataclass
 class ProbeStats:
     """Aggregated statistics from a design run."""
+
     gene_count: int = 0
     probes_total: int = 0
     probes_per_gene_mean: float = 0.0
@@ -54,6 +55,7 @@ class ProbeStats:
 @dataclass
 class BenchmarkResult:
     """Complete benchmark result."""
+
     tool: str = ""
     panel: str = ""
     protocol: str = "KOD"
@@ -181,8 +183,13 @@ def run_padlock_designer(
     cmd = [sys.executable, str(PROJECT_DIR / "cli.py")]
 
     if gene_list:
-        cmd += ["batch", "--gene-list", str(gene_list),
-                "--output-dir", str(output.parent / output.stem)]
+        cmd += [
+            "batch",
+            "--gene-list",
+            str(gene_list),
+            "--output-dir",
+            str(output.parent / output.stem),
+        ]
         cmd += ["--parallel", str(parallel)]
     else:
         cmd += ["design", "--genes", genes, "--output", str(output)]
@@ -269,27 +276,36 @@ def run_multi_padlock_design(
     probedesign = mpd_path / "probedesign.py"
     if not probedesign.exists():
         print(f"  ERROR: {probedesign} not found.")
-        print(f"  Please run multi_padlock_design manually and place results in:")
+        print("  Please run multi_padlock_design manually and place results in:")
         print(f"    {output_dir}")
-        print(f"  Then re-run this benchmark.")
+        print("  Then re-run this benchmark.")
         return BenchmarkResult(tool="multi_padlock_design", panel=str(gene_list.name))
 
     # Try running — this may need adaptation based on the tool's interface
     cmd = [
-        sys.executable, str(probedesign),
-        "--input", str(gene_list),
-        "--output", str(output_dir),
-        "--arm_length", str(arm_length),
-        "--tm_low", str(tm_low),
-        "--tm_high", str(tm_high),
+        sys.executable,
+        str(probedesign),
+        "--input",
+        str(gene_list),
+        "--output",
+        str(output_dir),
+        "--arm_length",
+        str(arm_length),
+        "--tm_low",
+        str(tm_low),
+        "--tm_high",
+        str(tm_high),
     ]
 
     print(f"  Attempting: {' '.join(cmd)}")
-    print(f"  (If this fails, run multi_padlock_design manually)")
+    print("  (If this fails, run multi_padlock_design manually)")
 
     start = time.perf_counter()
     result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(mpd_path))
     wall_time = time.perf_counter() - start
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()[-300:]
+        print(f"  FAILED (exit {result.returncode}): {detail}")
     peak_mem = get_peak_memory_mb()
 
     probes = []
@@ -457,10 +473,10 @@ def tier2_performance() -> list[BenchmarkResult]:
 
 def _print_stats(label: str, s: ProbeStats):
     print(f"    {label}:")
-    print(f"      Genes: {s.gene_count} | Probes: {s.probes_total} "
-          f"({s.probes_per_gene_mean}/gene)")
-    print(f"      Tm: {s.tm_mean}±{s.tm_std} °C [{s.tm_min}, {s.tm_max}] "
-          f"| ΔTm: {s.tm_delta_mean} °C")
+    print(f"      Genes: {s.gene_count} | Probes: {s.probes_total} ({s.probes_per_gene_mean}/gene)")
+    print(
+        f"      Tm: {s.tm_mean}±{s.tm_std} °C [{s.tm_min}, {s.tm_max}] | ΔTm: {s.tm_delta_mean} °C"
+    )
     print(f"      GC: {s.gc_mean}±{s.gc_std}")
     if s.score_mean:
         print(f"      Score: {s.score_mean}±{s.score_std}")
@@ -493,10 +509,12 @@ def save_results(results: list[BenchmarkResult], filename: str):
 
 def main():
     parser = argparse.ArgumentParser(description="Padlock Probe Designer Benchmarks")
-    parser.add_argument("--tier", choices=["1", "2", "all"], default="all",
-                        help="Which tier to run")
-    parser.add_argument("--mpd-path", type=Path, default=None,
-                        help="Path to multi_padlock_design directory")
+    parser.add_argument(
+        "--tier", choices=["1", "2", "all"], default="all", help="Which tier to run"
+    )
+    parser.add_argument(
+        "--mpd-path", type=Path, default=None, help="Path to multi_padlock_design directory"
+    )
     args = parser.parse_args()
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -515,7 +533,7 @@ def main():
     print("BENCHMARKS COMPLETE")
     print("=" * 60)
     print(f"  Results: {RESULTS_DIR}")
-    print(f"  Next: python benchmarks/plot_benchmarks.py")
+    print("  Next: python benchmarks/plot_benchmarks.py")
 
 
 if __name__ == "__main__":

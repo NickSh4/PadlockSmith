@@ -1,4 +1,5 @@
 """Regression tests for bugs found in the 2026-10-16 audit."""
+
 import copy
 import os
 import random
@@ -27,8 +28,9 @@ def _random_seq(n, seed=1):
 def kod_result():
     seq = _random_seq(2000)
     active = build_active(RestraintsProfile(protocol=Protocol.KOD))
-    result = run_pipeline(["G"], active, Protocol.KOD, isoform_sequences={"G": {"T1": seq}},
-                          max_probes_per_gene=100)
+    result = run_pipeline(
+        ["G"], active, Protocol.KOD, isoform_sequences={"G": {"T1": seq}}, max_probes_per_gene=100
+    )
     assert result.success
     return seq, active, result.candidates
 
@@ -43,8 +45,8 @@ def test_rn_and_arms_match_the_junction(kod_result):
     for c in cands:
         j = c.junction_pos
         assert c.rn_bases == mRNA_base_to_rN(seq[j])
-        assert reverse_complement(c.arm3) == seq[j - len(c.arm3):j]
-        assert reverse_complement(c.arm5) == seq[j + 1:j + 1 + len(c.arm5)]
+        assert reverse_complement(c.arm3) == seq[j - len(c.arm3) : j]
+        assert reverse_complement(c.arm5) == seq[j + 1 : j + 1 + len(c.arm5)]
 
 
 def test_selected_probes_keep_spacing(kod_result):
@@ -90,7 +92,7 @@ def test_idt_names_are_unique(kod_result, tmp_path):
 
 
 def test_cds_start_skips_upstream_orf():
-    utr = "AAAGCCATGGCTTAAGG"          # uATG at 6 opens a 3-codon uORF
+    utr = "AAAGCCATGGCTTAAGG"  # uATG at 6 opens a 3-codon uORF
     mrna = utr + "ATG" + "GCT" * 50 + "TAA" + "AAAA"
     pos, _ = find_cds_start_with_context(mrna)
     assert pos == len(utr)
@@ -114,6 +116,7 @@ def test_load_barcodes(tmp_path):
 def test_every_mutation_gets_a_probe():
     # The junction is locked on the variant, so rule misses must warn, not drop the mutation.
     from core.designer import design_variant_probes
+
     seq = _random_seq(1200, seed=11)
     preset = load_all_presets()["kod_sop_default"]
     active = build_active(preset)

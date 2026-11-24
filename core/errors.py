@@ -33,6 +33,7 @@ Hierarchy
     └── ExternalToolError
         └── BlastUnavailable        (blastn not on PATH)
 """
+
 from __future__ import annotations
 
 
@@ -41,6 +42,7 @@ class PadlockError(Exception):
 
 
 # ── Adapter / transcript retrieval ──────────────────────────
+
 
 class AdapterError(PadlockError):
     """Base for transcript-source failures.
@@ -83,8 +85,14 @@ class AdapterRateLimited(AdapterError):
         retry_after: Seconds to wait, if the source told us.
     """
 
-    def __init__(self, message: str, *, source: str = "", identifier: str = "",
-                 retry_after: float | None = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        source: str = "",
+        identifier: str = "",
+        retry_after: float | None = None,
+    ):
         super().__init__(message, source=source, identifier=identifier)
         self.retry_after = retry_after
 
@@ -104,6 +112,7 @@ class AdapterResponseError(AdapterError):
 
 # ── Sequence validation ─────────────────────────────────────
 
+
 class InvalidSequenceError(PadlockError, ValueError):
     """A sequence contained characters outside the expected alphabet.
 
@@ -111,14 +120,16 @@ class InvalidSequenceError(PadlockError, ValueError):
     handlers (and tests written against them) keep working.
     """
 
-    def __init__(self, message: str, *, invalid_bases: set[str] | None = None,
-                 sequence_id: str = ""):
+    def __init__(
+        self, message: str, *, invalid_bases: set[str] | None = None, sequence_id: str = ""
+    ):
         super().__init__(message)
         self.invalid_bases = invalid_bases or set()
         self.sequence_id = sequence_id
 
 
 # ── Design constraints ──────────────────────────────────────
+
 
 class SafetyError(PadlockError):
     """A non-overridable design constraint was violated.
@@ -129,6 +140,7 @@ class SafetyError(PadlockError):
 
 
 # ── External tools ──────────────────────────────────────────
+
 
 class ExternalToolError(PadlockError):
     """A required external binary failed or is missing."""

@@ -9,11 +9,13 @@ Usage:
     python tools/padlock_qc.py probes.csv --protocol KOD
     python tools/padlock_qc.py probes.csv --protocol KOD --target-fasta target.fa
 """
+
 from __future__ import annotations
+
+import argparse
+import math
 import re
 import sys
-import math
-import argparse
 from collections import Counter, defaultdict
 
 COMP = str.maketrans("ACGTUNacgtun", "TGCAANtgcaan")
@@ -40,10 +42,22 @@ def max_homopolymer(s: str) -> int:
 
 # SantaLucia 1998 nearest-neighbour: dH (kcal/mol), dS (cal/mol*K)
 NN = {
-    "AA": (-7.9, -22.2), "AT": (-7.2, -20.4), "AC": (-8.4, -22.4), "AG": (-7.8, -21.0),
-    "TA": (-7.2, -21.3), "TT": (-7.9, -22.2), "TC": (-8.2, -22.2), "TG": (-8.5, -22.7),
-    "CA": (-8.5, -22.7), "CT": (-7.8, -21.0), "CC": (-8.0, -19.9), "CG": (-10.6, -27.2),
-    "GA": (-8.2, -22.2), "GT": (-8.4, -22.4), "GC": (-9.8, -24.4), "GG": (-8.0, -19.9),
+    "AA": (-7.9, -22.2),
+    "AT": (-7.2, -20.4),
+    "AC": (-8.4, -22.4),
+    "AG": (-7.8, -21.0),
+    "TA": (-7.2, -21.3),
+    "TT": (-7.9, -22.2),
+    "TC": (-8.2, -22.2),
+    "TG": (-8.5, -22.7),
+    "CA": (-8.5, -22.7),
+    "CT": (-7.8, -21.0),
+    "CC": (-8.0, -19.9),
+    "CG": (-10.6, -27.2),
+    "GA": (-8.2, -22.2),
+    "GT": (-8.4, -22.4),
+    "GC": (-9.8, -24.4),
+    "GG": (-8.0, -19.9),
 }
 
 
@@ -54,7 +68,7 @@ def tm(seq: str, na: float = 0.05, oligo: float = 200e-9) -> float:
         return float("nan")
     dh = ds = 0.0
     for i in range(len(s) - 1):
-        pair = NN.get(s[i:i + 2])
+        pair = NN.get(s[i : i + 2])
         if not pair:
             return float("nan")
         dh += pair[0]
@@ -68,9 +82,9 @@ def tm(seq: str, na: float = 0.05, oligo: float = 200e-9) -> float:
 
 
 SPECS = {
-    "KOD":       dict(rn=1, tm=(65, 75), gc=(.40, .60), arm=(15, 20), hp=5, total=(75, 100)),
-    "T4RNL2":    dict(rn=1, tm=(60, 70), gc=(.40, .60), arm=(15, 20), hp=5, total=(75, 100)),
-    "SCRINSHOT": dict(rn=0, tm=(65, 75), gc=(.50, .65), arm=(15, 25), hp=3, total=(70, 90)),
+    "KOD": dict(rn=1, tm=(65, 75), gc=(0.40, 0.60), arm=(15, 20), hp=5, total=(75, 100)),
+    "T4RNL2": dict(rn=1, tm=(60, 70), gc=(0.40, 0.60), arm=(15, 20), hp=5, total=(75, 100)),
+    "SCRINSHOT": dict(rn=0, tm=(65, 75), gc=(0.50, 0.65), arm=(15, 25), hp=3, total=(70, 90)),
 }
 PREFERRED = {"AT", "TA", "GA", "AG"}
 NONPREFERRED = {"CG", "GT", "GG", "GC"}
@@ -110,15 +124,17 @@ def check(probes, protocol, targets=None, spec=None):
         # 5' phosphate
         idt = p.get("idt") or p.get("sequence") or ""
         if idt and "5phos" not in idt.lower().replace("/", ""):
-            add("BLOCKER", name,
-                "no /5Phos/ - padlock cannot ligate without a 5' phosphate")
+            add("BLOCKER", name, "no /5Phos/ - padlock cannot ligate without a 5' phosphate")
 
         # ribonucleotide count
         n_rn = count_rn(idt) if idt else p.get("rn_count")
         if n_rn is not None and n_rn != spec["rn"]:
-            add("BLOCKER", name,
+            add(
+                "BLOCKER",
+                name,
                 f"{n_rn} ribonucleotide(s); {protocol} requires exactly {spec['rn']}"
-                + (" (phi29 stalls on RNA during RCA)" if n_rn > spec["rn"] else ""))
+                + (" (phi29 stalls on RNA during RCA)" if n_rn > spec["rn"] else ""),
+            )
 
         # orientation vs target mRNA
         if targets:
@@ -129,15 +145,21 @@ def check(probes, protocol, targets=None, spec=None):
                     if not arm:
                         continue
                     if arm in mrna:
-                        add("BLOCKER", name,
+                        add(
+                            "BLOCKER",
+                            name,
                             f"{lbl} is IDENTICAL to the mRNA - arms must be the "
-                            f"REVERSE COMPLEMENT; this probe will never ligate")
+                            f"REVERSE COMPLEMENT; this probe will never ligate",
+                        )
                     elif rc(arm) in mrna:
                         pass
                     else:
-                        add("WARNING", name,
+                        add(
+                            "WARNING",
+                            name,
                             f"{lbl} matches the target in neither orientation "
-                            f"(wrong transcript, or spanning a junction?)")
+                            f"(wrong transcript, or spanning a junction?)",
+                        )
 
         # thermodynamics
         t5, t3 = tm(a5), tm(a3)
@@ -159,8 +181,11 @@ def check(probes, protocol, targets=None, spec=None):
             g = gc(arm)
             lo, hi = spec["gc"]
             if not (lo <= g <= hi):
-                add("WARNING", name,
-                    f"{lbl} GC {g*100:.0f}% outside {lo*100:.0f}-{hi*100:.0f}%")
+                add(
+                    "WARNING",
+                    name,
+                    f"{lbl} GC {g * 100:.0f}% outside {lo * 100:.0f}-{hi * 100:.0f}%",
+                )
             hp = max_homopolymer(arm)
             if hp > spec["hp"]:
                 add("WARNING", name, f"{lbl} homopolymer run of {hp} (max {spec['hp']})")
@@ -179,8 +204,7 @@ def check(probes, protocol, targets=None, spec=None):
         if protocol == "SCRINSHOT" and a3 and a5:
             dinuc = (a5[-1] + a3[0]).upper()  # probe 3' end, then 5'-P end — as the designer checks
             if dinuc in NONPREFERRED:
-                add("WARNING", name,
-                    f"junction dinucleotide {dinuc} is non-preferred for SplintR")
+                add("WARNING", name, f"junction dinucleotide {dinuc} is non-preferred for SplintR")
 
         if a5 or a3:
             # identical arms with a different rN (WT vs MUT allele probes) are not duplicates
@@ -192,18 +216,21 @@ def check(probes, protocol, targets=None, spec=None):
     # duplicates / collisions
     for _key, names in seen_seq.items():
         if len(names) > 1:
-            add("BLOCKER", ", ".join(names),
-                f"duplicate probe sequence ({len(names)} copies)")
+            add("BLOCKER", ", ".join(names), f"duplicate probe sequence ({len(names)} copies)")
     for bc, names in seen_bc.items():
         if len(set(names)) > 1:
-            add("BLOCKER", ", ".join(sorted(set(names))),
-                f"barcode collision on '{bc}' - signals will be indistinguishable")
+            add(
+                "BLOCKER",
+                ", ".join(sorted(set(names))),
+                f"barcode collision on '{bc}' - signals will be indistinguishable",
+            )
 
     return findings
 
 
 def _load(path):
     import pandas as pd
+
     if path.lower().endswith((".xlsx", ".xls")):
         df = pd.read_excel(path)
     else:
@@ -228,17 +255,20 @@ def _load(path):
     )
     probes = []
     for _, r in df.iterrows():
-        probes.append({
-            "gene": r[c["gene"]] if c["gene"] else None,
-            "arm5": str(r[c["arm5"]]) if c["arm5"] else "",
-            "arm3": str(r[c["arm3"]]) if c["arm3"] else "",
-            "name": str(r[c["name"]]) if c["name"] else None,
-            "idt": str(r[c["idt"]]) if c["idt"] else "",
-            "barcode": r[c["barcode"]] if c["barcode"] else None,
-            "transcript_id": r[c["tid"]] if c["tid"] else None,
-            "total": (int(r[c["total"]]) if c["total"]
-                      and str(r[c["total"]]).isdigit() else None),
-        })
+        probes.append(
+            {
+                "gene": r[c["gene"]] if c["gene"] else None,
+                "arm5": str(r[c["arm5"]]) if c["arm5"] else "",
+                "arm3": str(r[c["arm3"]]) if c["arm3"] else "",
+                "name": str(r[c["name"]]) if c["name"] else None,
+                "idt": str(r[c["idt"]]) if c["idt"] else "",
+                "barcode": r[c["barcode"]] if c["barcode"] else None,
+                "transcript_id": r[c["tid"]] if c["tid"] else None,
+                "total": (
+                    int(r[c["total"]]) if c["total"] and str(r[c["total"]]).isdigit() else None
+                ),
+            }
+        )
     return probes
 
 
@@ -246,16 +276,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("path", help="probe CSV/TSV/XLSX")
     ap.add_argument("--protocol", required=True, choices=list(SPECS))
-    ap.add_argument("--target-fasta", default=None,
-                    help="target mRNA FASTA, enables the orientation check")
+    ap.add_argument(
+        "--target-fasta", default=None, help="target mRNA FASTA, enables the orientation check"
+    )
     args = ap.parse_args()
 
     probes = _load(args.path)
 
     targets = None
     if args.target_fasta:
-        seq = "".join(line.strip() for line in open(args.target_fasta)
-                      if not line.startswith(">"))
+        seq = "".join(line.strip() for line in open(args.target_fasta) if not line.startswith(">"))
         # Single-sequence mode: check every probe against this target.
         targets = {}
         for p in probes:
@@ -271,8 +301,7 @@ def main():
     print(f"{len(probes)} probes checked against {args.protocol}")
     if targets is None:
         print("  NOTE: no target supplied - ARM ORIENTATION NOT VERIFIED")
-    print(f"  BLOCKER {counts['BLOCKER']}   WARNING {counts['WARNING']}   "
-          f"INFO {counts['INFO']}\n")
+    print(f"  BLOCKER {counts['BLOCKER']}   WARNING {counts['WARNING']}   INFO {counts['INFO']}\n")
     for sev, name, msg in findings:
         print(f"[{sev:<7}] {name}: {msg}")
     if counts["BLOCKER"]:

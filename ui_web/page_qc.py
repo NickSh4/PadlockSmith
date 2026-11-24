@@ -1,5 +1,7 @@
 """Probe QC — the pre-order validator (tools/padlock_qc.py) run on a project's live probes."""
+
 from __future__ import annotations
+
 import sys
 from pathlib import Path
 
@@ -8,7 +10,7 @@ from nicegui import ui
 from core.restraints import load_all_presets
 from data import project_store as store
 
-from .layout import page_shell, title, primary
+from .layout import page_shell, primary, title
 from .worker import preset_id
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
@@ -20,10 +22,15 @@ SEVERITY = {"BLOCKER": "red", "WARNING": "amber", "INFO": ""}
 def _spec(preset) -> dict:
     # Tm and GC were already enforced by the designer at the panel's real buffer and on the
     # whole target; the standalone tool's 50 mM per-arm checks would only add false alarms.
-    return dict(rn=1 if preset.protocol.value in ("KOD", "T4RNL2") else 0, tm=(-1e9, 1e9), dtm=1e9,
-                gc=(0.0, 1.0), arm=(preset.arm_length_min, preset.arm_length_max),
-                hp=preset.homopolymer_max,
-                total=(preset.total_probe_length_min, preset.total_probe_length_max))
+    return dict(
+        rn=1 if preset.protocol.value in ("KOD", "T4RNL2") else 0,
+        tm=(-1e9, 1e9),
+        dtm=1e9,
+        gc=(0.0, 1.0),
+        arm=(preset.arm_length_min, preset.arm_length_max),
+        hp=preset.homopolymer_max,
+        total=(preset.total_probe_length_min, preset.total_probe_length_max),
+    )
 
 
 def run_qc(slug: str) -> list[tuple[str, str, str]]:
@@ -40,29 +47,48 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
             owner = c.lbar_id or c.target.gene_symbol
             bc = None if "N" in c.lbar_seq.upper() or owner in owners_seen else c.lbar_seq
             owners_seen.add(owner)
-            rows.append({"name": c.lbar_id if panel == "mutation"
-                         else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}" if panel == "genotyping"
-                         else p["id"],
-                         "gene": c.target.gene_symbol, "arm5": c.arm5, "arm3": c.arm3,
-                         "idt": c.idt_notation, "total": c.total_length, "barcode": bc,
-                         "transcript_id": p["id"]})
+            rows.append(
+                {
+                    "name": c.lbar_id
+                    if panel == "mutation"
+                    else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}"
+                    if panel == "genotyping"
+                    else p["id"],
+                    "gene": c.target.gene_symbol,
+                    "arm5": c.arm5,
+                    "arm3": c.arm3,
+                    "idt": c.idt_notation,
+                    "total": c.total_length,
+                    "barcode": bc,
+                    "transcript_id": p["id"],
+                }
+            )
         # each probe is checked against its own stored target window (keyed by its unique id)
         targets = {p["id"]: p["probe"].target.mrna_sequence for p in group}
-        findings += padlock_qc.check(rows, proto, targets=targets, spec=_spec(presets[preset_id(proto)]))
+        findings += padlock_qc.check(
+            rows, proto, targets=targets, spec=_spec(presets[preset_id(proto)])
+        )
     return findings
 
 
 def render():
     with page_shell("/qc"):
-        title("Probe QC", "Pre-order checks: arm orientation, rN chemistry, 5′ phosphate, "
-                          "length, homopolymers, duplicates and barcode collisions.")
+        title(
+            "Probe QC",
+            "Pre-order checks: arm orientation, rN chemistry, 5′ phosphate, "
+            "length, homopolymers, duplicates and barcode collisions.",
+        )
         projects = {p["slug"]: p["name"] for p in store.list_projects() if p["n_probes"]}
         if not projects:
             ui.html('<div class="pl-box" style="margin-top:12px">No designed panels yet.</div>')
             return
         with ui.row().classes("items-center").style("gap: 8px; margin: 12px 0"):
-            pick = ui.select(projects, value=next(iter(projects))).props("outlined dense") \
-                .classes("pl-filter").style("width: 280px")
+            pick = (
+                ui.select(projects, value=next(iter(projects)))
+                .props("outlined dense")
+                .classes("pl-filter")
+                .style("width: 280px")
+            )
             go = primary("Run QC", icon="verified")
         result = ui.column().classes("w-full").style("gap: 0")
 
@@ -71,13 +97,42 @@ def render():
             findings = run_qc(pick.value)
             with result:
                 blockers = sum(f[0] == "BLOCKER" for f in findings)
-                ui.html(f'<div class="pl-sub" style="margin-bottom:6px">{len(findings)} finding(s) · '
-                        f'{blockers} blocker(s)' + (" · ready to order" if not blockers else "") + "</div>")
+                ui.html(
+                    f'<div class="pl-sub" style="margin-bottom:6px">{len(findings)} finding(s) · '
+                    f"{blockers} blocker(s)"
+                    + (" · ready to order" if not blockers else "")
+                    + "</div>"
+                )
                 if findings:
-                    rows = [{"k": i, "sev": f'<span class="pl-badge {SEVERITY[s]}">{s.capitalize()}</span>',
-                             "probe": n, "msg": m} for i, (s, n, m) in enumerate(findings)]
-                    t = ui.table(columns=[{"name": c, "label": l, "field": c, "align": "left"} for c, l in
-                                          [("sev", "Severity"), ("probe", "Probe"), ("msg", "Finding")]],
-                                 rows=rows, row_key="k", pagination=0).props("flat dense hide-bottom").classes("w-full")
-                    t.add_slot("body-cell-sev", '<q-td :props="props"><span v-html="props.value"></span></q-td>')
+                    rows = [
+                        {
+                            "k": i,
+                            "sev": f'<span class="pl-badge {SEVERITY[s]}">{s.capitalize()}</span>',
+                            "probe": n,
+                            "msg": m,
+                        }
+                        for i, (s, n, m) in enumerate(findings)
+                    ]
+                    t = (
+                        ui.table(
+                            columns=[
+                                {"name": c, "label": l, "field": c, "align": "left"}
+                                for c, l in [
+                                    ("sev", "Severity"),
+                                    ("probe", "Probe"),
+                                    ("msg", "Finding"),
+                                ]
+                            ],
+                            rows=rows,
+                            row_key="k",
+                            pagination=0,
+                        )
+                        .props("flat dense hide-bottom")
+                        .classes("w-full")
+                    )
+                    t.add_slot(
+                        "body-cell-sev",
+                        '<q-td :props="props"><span v-html="props.value"></span></q-td>',
+                    )
+
         go.on_click(run)

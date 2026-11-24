@@ -1,12 +1,12 @@
 """Project save/load (JSON) – Phase 2: supports new model fields."""
+
 from __future__ import annotations
+
 import json
-from pathlib import Path
 from dataclasses import asdict
-from data.models import (
-    ProjectData, Protocol, TranscriptSource, IsoformPolicy,
-    ControlProbeConfig
-)
+from pathlib import Path
+
+from data.models import ControlProbeConfig, IsoformPolicy, ProjectData, Protocol, TranscriptSource
 
 
 def save_project(project: ProjectData, path: str | Path):

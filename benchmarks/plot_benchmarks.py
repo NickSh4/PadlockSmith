@@ -9,12 +9,14 @@ benchmarks/figures/ ready for manuscript submission.
 
 Requires: matplotlib, numpy (pip install matplotlib numpy)
 """
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")  # Non-interactive backend
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
@@ -24,24 +26,26 @@ RESULTS_DIR = Path(__file__).parent / "results"
 FIGURES_DIR = Path(__file__).parent / "figures"
 
 # Publication style
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-    "font.size": 10,
-    "axes.titlesize": 11,
-    "axes.labelsize": 10,
-    "xtick.labelsize": 9,
-    "ytick.labelsize": 9,
-    "legend.fontsize": 9,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.bbox": "tight",
-    "axes.spines.top": False,
-    "axes.spines.right": False,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+        "font.size": 10,
+        "axes.titlesize": 11,
+        "axes.labelsize": 10,
+        "xtick.labelsize": 9,
+        "ytick.labelsize": 9,
+        "legend.fontsize": 9,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.bbox": "tight",
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    }
+)
 
 COLORS = {
-    "padlock_designer": "#009688",   # teal
+    "padlock_designer": "#009688",  # teal
     "multi_padlock_design": "#FF9800",  # amber
     "KOD": "#009688",
     "T4RNL2": "#2196F3",
@@ -72,8 +76,14 @@ def fig2_tm_comparison():
     for i, tool_name in enumerate(["padlock_designer", "multi_padlock_design"]):
         tool_data = [d for d in data if d["tool"] == tool_name]
         if not tool_data:
-            axes[i].text(0.5, 0.5, f"No data for\n{tool_name}",
-                        ha="center", va="center", transform=axes[i].transAxes)
+            axes[i].text(
+                0.5,
+                0.5,
+                f"No data for\n{tool_name}",
+                ha="center",
+                va="center",
+                transform=axes[i].transAxes,
+            )
             continue
 
         stats = tool_data[0]["stats"]
@@ -86,8 +96,7 @@ def fig2_tm_comparison():
             tms = [mean] * 10
 
         color = COLORS.get(tool_name, "#666666")
-        bp = axes[i].boxplot([tms], vert=True, patch_artist=True,
-                             widths=0.5, showfliers=True)
+        bp = axes[i].boxplot([tms], vert=True, patch_artist=True, widths=0.5, showfliers=True)
         bp["boxes"][0].set_facecolor(color)
         bp["boxes"][0].set_alpha(0.7)
         bp["medians"][0].set_color("black")
@@ -97,10 +106,16 @@ def fig2_tm_comparison():
         axes[i].set_xticklabels(["All arms"])
 
         # Annotate stats
-        axes[i].text(0.98, 0.02,
-                    f"μ={mean:.1f}°C\nσ={std:.1f}°C\nΔTm={stats['tm_delta_mean']:.1f}°C",
-                    transform=axes[i].transAxes, ha="right", va="bottom",
-                    fontsize=8, bbox=dict(boxstyle="round,pad=0.3", facecolor="white", alpha=0.8))
+        axes[i].text(
+            0.98,
+            0.02,
+            f"μ={mean:.1f}°C\nσ={std:.1f}°C\nΔTm={stats['tm_delta_mean']:.1f}°C",
+            transform=axes[i].transAxes,
+            ha="right",
+            va="bottom",
+            fontsize=8,
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", alpha=0.8),
+        )
 
     axes[0].set_ylabel("Melting Temperature (°C)")
     fig.suptitle("Arm Tm Distribution", fontweight="bold", y=1.02)
@@ -186,8 +201,15 @@ def fig3b_parallel():
     # Ideal line
     ax.plot(workers, workers, "--", color="#CCCCCC", linewidth=1, label="Ideal")
     # Actual
-    ax.plot(workers, speedups, "o-", color=COLORS["padlock_designer"],
-            linewidth=2, markersize=6, label="Observed")
+    ax.plot(
+        workers,
+        speedups,
+        "o-",
+        color=COLORS["padlock_designer"],
+        linewidth=2,
+        markersize=6,
+        label="Observed",
+    )
 
     ax.set_xlabel("Number of Workers")
     ax.set_ylabel("Speedup (×)")
@@ -241,8 +263,7 @@ def fig4_protocols():
     ax1.set_title("Candidates Generated", fontweight="bold")
 
     # Tm distribution
-    ax2.bar(x, tm_means, yerr=tm_stds, color=colors, width=0.5,
-            edgecolor="white", capsize=4)
+    ax2.bar(x, tm_means, yerr=tm_stds, color=colors, width=0.5, edgecolor="white", capsize=4)
     ax2.set_xticks(x)
     ax2.set_xticklabels(protocols)
     ax2.set_ylabel("Arm Tm (°C)")
@@ -285,14 +306,24 @@ def fig5_retrospective():
     counts = [exact, top5, top10, top20]
     fractions = [c / max(total, 1) for c in counts]
 
-    bars = ax1.bar(categories, [f * 100 for f in fractions],
-                   color=COLORS["padlock_designer"], width=0.5, edgecolor="white")
+    bars = ax1.bar(
+        categories,
+        [f * 100 for f in fractions],
+        color=COLORS["padlock_designer"],
+        width=0.5,
+        edgecolor="white",
+    )
     ax1.set_ylabel("Concordance (%)")
     ax1.set_ylim(0, 105)
     ax1.set_title("Probe Concordance", fontweight="bold")
     for bar, frac, count in zip(bars, fractions, counts):
-        ax1.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 2,
-                f"{count}/{total}", ha="center", fontsize=8)
+        ax1.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 2,
+            f"{count}/{total}",
+            ha="center",
+            fontsize=8,
+        )
 
     # Per-gene similarity
     genes = [r["gene"] for r in results]
@@ -317,6 +348,7 @@ def fig5_retrospective():
 
     # Legend for signal quality colors
     from matplotlib.patches import Patch
+
     legend_elements = [
         Patch(facecolor="#4CAF50", label="Strong signal"),
         Patch(facecolor="#FF9800", label="Moderate signal"),

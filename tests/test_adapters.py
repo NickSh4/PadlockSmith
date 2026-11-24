@@ -7,10 +7,11 @@ rate-limit or a dropped connection masquerade as a missing gene.
 Network adapters are exercised through mocked transports; no test here
 touches the internet.
 """
+
 import io
 import json
-import sys
 import os
+import sys
 import urllib.error
 
 import pytest
@@ -21,15 +22,20 @@ from adapters.ensembl import EnsemblAdapter  # noqa: E402
 from adapters.local_fasta import LocalFastaAdapter  # noqa: E402
 from adapters.seqref import SeqRefAdapter  # noqa: E402
 from core.errors import (  # noqa: E402
-    AdapterRateLimited, AdapterResponseError, AdapterUnavailable,
+    AdapterRateLimited,
+    AdapterResponseError,
+    AdapterUnavailable,
     TranscriptNotFound,
 )
 
 
 def _http_error(code: int, headers: dict | None = None) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(
-        url="https://example.test", code=code, msg="err",
-        hdrs=headers or {}, fp=io.BytesIO(b""),
+        url="https://example.test",
+        code=code,
+        msg="err",
+        hdrs=headers or {},
+        fp=io.BytesIO(b""),
     )
 
 
@@ -54,7 +60,6 @@ def fasta_file(tmp_path):
 
 
 class TestLocalFasta:
-
     def test_finds_gene_by_symbol_token(self, fasta_file):
         recs = LocalFastaAdapter(fasta_file).fetch_by_gene("ACTB")
         assert len(recs) == 1
@@ -93,11 +98,13 @@ class TestLocalFasta:
     def test_other_genes_named_in_a_description_do_not_match(self, tmp_path):
         """REGRESSION: MYC pulled in MAX ('MYC associated factor X'), TP53 pulled in TIGAR."""
         p = tmp_path / "refseq.fa"
-        p.write_text(">NM_002467.6 Homo sapiens MYC proto-oncogene, bHLH transcription factor (MYC), mRNA\nACGT\n"
-                     ">NM_002382.5 Homo sapiens MYC associated factor X (MAX), transcript variant 1, mRNA\nACGT\n"
-                     ">NM_020375.3 Homo sapiens TP53 induced glycolysis regulatory phosphatase (TIGAR), mRNA\nACGT\n"
-                     ">ENST00000646664.1 cdna chromosome:GRCh38:7:1 gene:ENSG00000075624.17 "
-                     "gene_symbol:ACTB description:actin beta\nACGT\n")
+        p.write_text(
+            ">NM_002467.6 Homo sapiens MYC proto-oncogene, bHLH transcription factor (MYC), mRNA\nACGT\n"
+            ">NM_002382.5 Homo sapiens MYC associated factor X (MAX), transcript variant 1, mRNA\nACGT\n"
+            ">NM_020375.3 Homo sapiens TP53 induced glycolysis regulatory phosphatase (TIGAR), mRNA\nACGT\n"
+            ">ENST00000646664.1 cdna chromosome:GRCh38:7:1 gene:ENSG00000075624.17 "
+            "gene_symbol:ACTB description:actin beta\nACGT\n"
+        )
         adapter = LocalFastaAdapter(str(p))
         assert [r.transcript_id for r in adapter.fetch_by_gene("MYC")] == ["NM_002467.6"]
         assert [r.transcript_id for r in adapter.fetch_by_gene("ACTB")] == ["ENST00000646664.1"]
@@ -150,6 +157,7 @@ class TestLocalFasta:
 # EnsemblAdapter
 # ═══════════════════════════════════════════════════════════
 
+
 class TestEnsemblErrorClassification:
     """HTTP status codes must map to the right typed exception."""
 
@@ -159,12 +167,12 @@ class TestEnsemblErrorClassification:
 
         def boom(*a, **k):
             raise exc
+
         monkeypatch.setattr("urllib.request.urlopen", boom)
         return adapter
 
     def test_429_raises_rate_limited(self, monkeypatch):
-        adapter = self._adapter_raising(
-            monkeypatch, _http_error(429, {"Retry-After": "42"}))
+        adapter = self._adapter_raising(monkeypatch, _http_error(429, {"Retry-After": "42"}))
         with pytest.raises(AdapterRateLimited) as ei:
             adapter.fetch_by_gene("ACTB")
         assert ei.value.retry_after == 42.0
@@ -191,8 +199,7 @@ class TestEnsemblErrorClassification:
             adapter.fetch_by_gene("ACTB")
 
     def test_network_error_raises_unavailable(self, monkeypatch):
-        adapter = self._adapter_raising(
-            monkeypatch, urllib.error.URLError("connection refused"))
+        adapter = self._adapter_raising(monkeypatch, urllib.error.URLError("connection refused"))
         with pytest.raises(AdapterUnavailable):
             adapter.fetch_by_gene("ACTB")
 
@@ -208,7 +215,6 @@ class TestEnsemblErrorClassification:
 
 
 class TestEnsemblSuccess:
-
     def _mock_urlopen(self, monkeypatch, payloads):
         """Serve JSON payloads in sequence from a fake urlopen."""
         seq = list(payloads)
@@ -235,10 +241,13 @@ class TestEnsemblSuccess:
         adapter = EnsemblAdapter()
         monkeypatch.setattr(adapter, "_check_cache", lambda k: None)
         monkeypatch.setattr(adapter, "_write_cache", lambda k, r: None)
-        self._mock_urlopen(monkeypatch, [
-            {"Transcript": [{"id": "ENST001", "display_name": "ACTB-201"}]},
-            {"seq": "ACGTACGTACGT"},
-        ])
+        self._mock_urlopen(
+            monkeypatch,
+            [
+                {"Transcript": [{"id": "ENST001", "display_name": "ACTB-201"}]},
+                {"seq": "ACGTACGTACGT"},
+            ],
+        )
         recs = adapter.fetch_by_gene("ACTB")
         assert len(recs) == 1
         assert recs[0].transcript_id == "ENST001"
@@ -255,22 +264,26 @@ class TestEnsemblSuccess:
     def test_all_empty_sequences_raises_not_found(self, monkeypatch):
         adapter = EnsemblAdapter()
         monkeypatch.setattr(adapter, "_check_cache", lambda k: None)
-        self._mock_urlopen(monkeypatch, [
-            {"Transcript": [{"id": "ENST001"}]},
-            {"seq": ""},
-        ])
+        self._mock_urlopen(
+            monkeypatch,
+            [
+                {"Transcript": [{"id": "ENST001"}]},
+                {"seq": ""},
+            ],
+        )
         with pytest.raises(TranscriptNotFound):
             adapter.fetch_by_gene("ACTB")
 
     def test_cache_hit_skips_network(self, monkeypatch):
         from adapters.base import TranscriptRecord
+
         adapter = EnsemblAdapter()
-        cached = [TranscriptRecord("ENST9", "ACTB", "Homo sapiens",
-                                   "ACGT", "Ensembl")]
+        cached = [TranscriptRecord("ENST9", "ACTB", "Homo sapiens", "ACGT", "Ensembl")]
         monkeypatch.setattr(adapter, "_check_cache", lambda k: cached)
 
         def explode(*a, **k):
             raise AssertionError("network must not be touched on cache hit")
+
         monkeypatch.setattr("urllib.request.urlopen", explode)
         assert adapter.fetch_by_gene("ACTB") == cached
 
@@ -279,7 +292,6 @@ class TestEnsemblSuccess:
 
 
 class TestEnsemblCacheResilience:
-
     def test_corrupt_cache_entry_is_discarded(self, monkeypatch, tmp_path):
         monkeypatch.setattr("adapters.ensembl.CACHE_DIR", tmp_path)
         (tmp_path / "gene_Homo sapiens_ACTB.json").write_text("{not json")
@@ -291,8 +303,8 @@ class TestEnsemblCacheResilience:
 # SeqRefAdapter
 # ═══════════════════════════════════════════════════════════
 
-class TestSeqRef:
 
+class TestSeqRef:
     def test_unimplemented_raises_unavailable_not_not_found(self):
         """An unwired source must not look like 'your genes don't exist'."""
         with pytest.raises(AdapterUnavailable) as ei:
@@ -312,11 +324,12 @@ class TestSeqRef:
 # NCBI adapter — dependency-guard behaviour
 # ═══════════════════════════════════════════════════════════
 
-class TestNCBI:
 
+class TestNCBI:
     def test_missing_biopython_raises_unavailable(self, monkeypatch):
         """Missing optional dep is a setup problem, not a missing gene."""
         import builtins
+
         from adapters.ncbi import NCBIRefSeqAdapter
 
         real_import = builtins.__import__

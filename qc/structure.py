@@ -2,7 +2,9 @@
 
 Uses a simple heuristic when external tools (Mfold/RNAfold) are not available.
 """
+
 from __future__ import annotations
+
 from core.sequence import reverse_complement
 
 

@@ -1,20 +1,23 @@
 """Bowtie2-based specificity checking with thermodynamic off-target scoring."""
+
 from __future__ import annotations
-import subprocess
-import shutil
-import tempfile
-import os
-from pathlib import Path
-from dataclasses import dataclass
-from typing import Optional
-from core.cache import get_blast_cache, make_cache_key
-from core.tm import NN_PARAMS, R
+
 import math
+import os
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from typing import Any
+
+from core.cache import get_blast_cache, make_cache_key
+from core.tm import NN_PARAMS
 
 
 @dataclass
 class Bowtie2Hit:
     """Represents a single Bowtie2 alignment hit."""
+
     subject_id: str
     position: int
     mismatches: int
@@ -33,7 +36,7 @@ class Bowtie2Hit:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Bowtie2Hit":
+    def from_dict(cls, d: dict) -> Bowtie2Hit:
         return cls(**d)
 
 
@@ -84,10 +87,13 @@ def run_bowtie2(
         cmd = [
             "bowtie2",
             "-f",  # FASTA input
-            "-x", index_path,  # Index path
-            "-U", query_file,  # Unpaired query file
+            "-x",
+            index_path,  # Index path
+            "-U",
+            query_file,  # Unpaired query file
             "--" + mode,  # Alignment mode
-            "-k", str(max_hits),  # Report up to k alignments
+            "-k",
+            str(max_hits),  # Report up to k alignments
             "--no-hd",  # Suppress header lines
             "--quiet",  # Suppress verbose output
         ]
@@ -105,7 +111,7 @@ def run_bowtie2(
                 continue
 
             # SAM format: QNAME FLAG RNAME POS MAPQ CIGAR RNEXT PNEXT TLEN SEQ QUAL
-            qname = parts[0]
+            parts[0]
             flag = int(parts[1])
             rname = parts[2]
             pos = int(parts[3])
@@ -123,7 +129,6 @@ def run_bowtie2(
             # For local mode, we need to extract alignment length from CIGAR
             aligned_length = 0
             cigar_parts = []
-            i = 0
             current_num = ""
             for c in cigar:
                 if c.isdigit():
@@ -198,7 +203,7 @@ def score_offtarget_thermodynamic(
     dS = 0.0  # in cal/(mol·K)
 
     for i in range(min_len - 1):
-        dinuc = probe_seq[i:i + 2]
+        dinuc = probe_seq[i : i + 2]
         if dinuc in NN_PARAMS:
             h, s = NN_PARAMS[dinuc]
             dH += h
@@ -209,6 +214,7 @@ def score_offtarget_thermodynamic(
     last = probe_seq[min_len - 1]
 
     from core.tm import INIT_PARAMS
+
     for base in [first, last]:
         if base in "AT":
             h, s = INIT_PARAMS["init_AT"]
@@ -312,7 +318,7 @@ def check_bowtie2_specificity(
     hits = run_bowtie2(arm_seq, index_path, mode="local", max_hits=50)
 
     messages = []
-    off_targets = []
+    off_targets: list[dict[str, Any]] = []
 
     # Filter hits by thermodynamic score
     for h in hits:
@@ -329,10 +335,12 @@ def check_bowtie2_specificity(
         estimated_dg = -1.0 - (h.aligned_length * 0.2) + (h.mismatches * 0.5)
 
         if estimated_dg < dg_threshold:
-            off_targets.append({
-                "hit": h,
-                "dg": estimated_dg,
-            })
+            off_targets.append(
+                {
+                    "hit": h,
+                    "dg": estimated_dg,
+                }
+            )
 
     passes = len(off_targets) == 0
 

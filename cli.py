@@ -6,26 +6,27 @@ Usage:
     python cli.py variant --variants "KRAS c.35G>A,TP53 c.742C>T" --output results.csv
     python cli.py batch --gene-list genes.txt --output-dir ./results --parallel 4
 """
+
 from __future__ import annotations
 
-import sys
-import os
 import argparse
 import json
-from pathlib import Path
+import os
+import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
 # Ensure the package root is on sys.path
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from core.pipeline import run_pipeline, run_variant_pipeline, fetch_sequences_for_genes
-from core.restraints import load_all_presets, build_active
-from core.variants import parse_hgvs_line, parse_hgvs_batch, VariantSpec
+from core.pipeline import fetch_sequences_for_genes, run_pipeline, run_variant_pipeline
+from core.restraints import build_active, load_all_presets
+from core.variants import parse_hgvs_line
+from data.models import Protocol
 from export.csv_export import export_csv, export_tsv
 from export.idt_export import export_idt_order, parse_barcodes
-from data.models import Protocol
 
 
 def _log_stderr(msg: str):
@@ -142,7 +143,7 @@ def design_subcommand(args) -> int:
             # Simple FASTA export: full_sequence
             with open(output_file, "w", encoding="utf-8") as f:
                 for i, cand in enumerate(result.candidates):
-                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i+1}"
+                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i + 1}"
                     f.write(f">{probe_id}\n{cand.full_sequence}\n")
         else:
             _log_stderr(f"ERROR: Unknown format '{output_format}'")
@@ -159,6 +160,7 @@ def design_subcommand(args) -> int:
     except Exception as e:
         _log_stderr(f"ERROR: {str(e)}")
         import traceback
+
         traceback.print_exc(file=sys.stderr)
         return 1
 
@@ -263,7 +265,7 @@ def variant_subcommand(args) -> int:
         elif output_format == "fasta":
             with open(output_file, "w", encoding="utf-8") as f:
                 for i, cand in enumerate(result.candidates):
-                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i+1}"
+                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i + 1}"
                     f.write(f">{probe_id}\n{cand.full_sequence}\n")
         else:
             _log_stderr(f"ERROR: Unknown format '{output_format}'")
@@ -278,6 +280,7 @@ def variant_subcommand(args) -> int:
     except Exception as e:
         _log_stderr(f"ERROR: {str(e)}")
         import traceback
+
         traceback.print_exc(file=sys.stderr)
         return 1
 
@@ -364,10 +367,13 @@ def _design_single_gene_worker(
         elif output_format == "fasta":
             with open(output_file, "w", encoding="utf-8") as f:
                 for i, cand in enumerate(result.candidates):
-                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i+1}"
+                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i + 1}"
                     f.write(f">{probe_id}\n{cand.full_sequence}\n")
 
-        print(f"[{gene}] Designed {len(result.candidates)} probe(s), saved to {output_file}", file=sys.stderr)
+        print(
+            f"[{gene}] Designed {len(result.candidates)} probe(s), saved to {output_file}",
+            file=sys.stderr,
+        )
         return (gene, True)
 
     except Exception as e:
@@ -444,7 +450,8 @@ def batch_subcommand(args) -> int:
     # Fetch every gene here, one at a time: parallel workers would each call NCBI
     # and together exceed its 3 requests/second limit.
     all_seqs, _, failed_genes = fetch_sequences_for_genes(
-        genes, species, transcript_source, local_fasta_path, on_progress=_log_stderr)
+        genes, species, transcript_source, local_fasta_path, on_progress=_log_stderr
+    )
     failed_genes = list(failed_genes)
     success_count = 0
 
@@ -479,11 +486,12 @@ def batch_subcommand(args) -> int:
     except Exception as e:
         _log_stderr(f"ERROR: Batch processing failed: {e}")
         import traceback
+
         traceback.print_exc(file=sys.stderr)
         return 1
 
     # Summary to stdout
-    _log_stdout(f"Batch design completed")
+    _log_stdout("Batch design completed")
     _log_stdout(f"Successful: {success_count}/{len(genes)}")
     if failed_genes:
         _log_stdout(f"Failed genes: {', '.join(failed_genes)}")

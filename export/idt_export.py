@@ -1,8 +1,11 @@
 """IDT order sheet export (Phase 2: provenance columns)."""
+
 from __future__ import annotations
+
 import csv
 import re
 from pathlib import Path
+
 from data.models import ProbeCandidate, Protocol
 
 
@@ -23,8 +26,9 @@ def parse_barcodes(lines) -> dict[str, str]:
         if not seq or set(seq) - set("ACGT"):
             raise ValueError(f"Barcode for '{name}' must be A/C/G/T only, got '{row[1]}'")
         if name in barcodes:
-            raise ValueError(f"'{name}' appears twice in the barcode file; "
-                             "the later row would win silently")
+            raise ValueError(
+                f"'{name}' appears twice in the barcode file; the later row would win silently"
+            )
         if seq in owner:
             raise ValueError(
                 f"'{name}' and '{owner[seq]}' share the barcode {seq}. Their signals could "
@@ -50,11 +54,14 @@ def check_barcodes(candidates: list[ProbeCandidate]) -> None:
     the way in, but a project's stored meta can be hand-edited or written by an older
     version, so the export is the backstop.
     """
-    missing = sorted({c.lbar_id or c.target.gene_symbol for c in candidates
-                      if "N" in c.lbar_seq.upper()})
+    missing = sorted(
+        {c.lbar_id or c.target.gene_symbol for c in candidates if "N" in c.lbar_seq.upper()}
+    )
     if missing:
-        raise ValueError(f"No barcode (lbar) assigned for: {', '.join(missing)}. "
-                         "Provide barcodes before exporting an IDT order.")
+        raise ValueError(
+            f"No barcode (lbar) assigned for: {', '.join(missing)}. "
+            "Provide barcodes before exporting an IDT order."
+        )
 
     # All probes of one gene share its barcode by design, so the unit that has to be
     # distinguishable is (gene, lbar_id) — for variant probes lbar_id holds the probe
@@ -64,11 +71,11 @@ def check_barcodes(candidates: list[ProbeCandidate]) -> None:
         owners.setdefault(c.lbar_seq.upper(), set()).add((c.target.gene_symbol, c.lbar_id))
     clashes = {bc: sorted(who) for bc, who in owners.items() if len(who) > 1}
     if clashes:
+
         def _who(pairs):
             return ", ".join(f"{g}/{lid}" if lid and lid != g else g for g, lid in pairs)
 
-        detail = "; ".join(f"{bc} shared by {_who(who)}"
-                           for bc, who in sorted(clashes.items()))
+        detail = "; ".join(f"{bc} shared by {_who(who)}" for bc, who in sorted(clashes.items()))
         raise ValueError(f"Barcode collision — these probes could not be told apart: {detail}")
 
 
@@ -93,8 +100,17 @@ def export_idt_order(candidates: list[ProbeCandidate], path: str | Path):
     check_barcodes(candidates)
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["Name", "Sequence", "Scale", "Purification",
-                     "Product Type", "Is Control", "Restraints Hash"])
+        w.writerow(
+            [
+                "Name",
+                "Sequence",
+                "Scale",
+                "Purification",
+                "Product Type",
+                "Is Control",
+                "Restraints Hash",
+            ]
+        )
         for i, c in enumerate(candidates):
             name = order_name(c, i)
             seq = c.idt_notation

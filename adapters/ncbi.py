@@ -4,10 +4,12 @@ Raises typed errors from ``core.errors`` so the pipeline can tell a gene
 that is genuinely absent (``TranscriptNotFound``) apart from one we
 simply failed to retrieve (``AdapterRateLimited`` / ``AdapterUnavailable``).
 """
+
 from __future__ import annotations
+
 import json
-import os
 import logging
+import os
 import threading
 import time
 import urllib.error
@@ -16,7 +18,9 @@ from pathlib import Path
 
 from adapters.base import TranscriptAdapter, TranscriptRecord
 from core.errors import (
-    AdapterRateLimited, AdapterResponseError, AdapterUnavailable,
+    AdapterRateLimited,
+    AdapterResponseError,
+    AdapterUnavailable,
     TranscriptNotFound,
 )
 
@@ -24,9 +28,9 @@ log = logging.getLogger(__name__)
 CACHE_DIR = Path(__file__).parent.parent / ".cache" / "ncbi"
 
 # NCBI policy: max 3 requests/second without an API key, 10 with one.
-_ENTREZ_TIMEOUT = 30      # seconds, applied to every Entrez socket call
-_MIN_REQUEST_INTERVAL = 0.34       # ~3 req/s, anonymous
-_KEYED_REQUEST_INTERVAL = 0.11     # ~10 req/s, with NCBI_API_KEY
+_ENTREZ_TIMEOUT = 30  # seconds, applied to every Entrez socket call
+_MIN_REQUEST_INTERVAL = 0.34  # ~3 req/s, anonymous
+_KEYED_REQUEST_INTERVAL = 0.11  # ~10 req/s, with NCBI_API_KEY
 
 _SOURCE = "NCBI"
 _last_request_at: float = 0.0
@@ -59,21 +63,24 @@ def _classify_http_error(e: urllib.error.HTTPError, identifier: str):
         except (TypeError, ValueError):
             retry_after = None
         return AdapterRateLimited(
-            "rate limited by NCBI", source=_SOURCE, identifier=identifier,
+            "rate limited by NCBI",
+            source=_SOURCE,
+            identifier=identifier,
             retry_after=retry_after,
         )
     if e.code in (401, 403):
         return AdapterUnavailable(
             f"access denied (HTTP {e.code}): check your Entrez email/API key",
-            source=_SOURCE, identifier=identifier,
+            source=_SOURCE,
+            identifier=identifier,
         )
     if e.code >= 500:
         return AdapterUnavailable(
             f"NCBI server error (HTTP {e.code}: {e.reason})",
-            source=_SOURCE, identifier=identifier,
+            source=_SOURCE,
+            identifier=identifier,
         )
-    return AdapterResponseError(
-        f"HTTP {e.code}: {e.reason}", source=_SOURCE, identifier=identifier)
+    return AdapterResponseError(f"HTTP {e.code}: {e.reason}", source=_SOURCE, identifier=identifier)
 
 
 class NCBIRefSeqAdapter(TranscriptAdapter):
@@ -84,9 +91,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
         # From the environment like NCBI_EMAIL: core/pipeline.py builds this adapter with
         # no arguments, so a constructor-only key could never be supplied in practice.
         self.api_key = api_key or os.environ.get("NCBI_API_KEY", "")
-        self.min_interval = (
-            _KEYED_REQUEST_INTERVAL if self.api_key else _MIN_REQUEST_INTERVAL
-        )
+        self.min_interval = _KEYED_REQUEST_INTERVAL if self.api_key else _MIN_REQUEST_INTERVAL
         if not self.api_key and not _key_notice_logged:
             _key_notice_logged = True
             log.info(
@@ -110,8 +115,9 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
             Entrez.api_key = self.api_key
         return Entrez, SeqIO
 
-    def fetch_by_gene(self, gene_symbol: str,
-                      species: str = "Homo sapiens") -> list[TranscriptRecord]:
+    def fetch_by_gene(
+        self, gene_symbol: str, species: str = "Homo sapiens"
+    ) -> list[TranscriptRecord]:
         """Fetch RefSeq mRNA transcripts for a gene.
 
         Raises:
@@ -127,8 +133,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
 
         Entrez, SeqIO = self._entrez()
         org = species.replace(" ", "+")
-        query = (f"{gene_symbol}[Gene Name] AND {org}[Organism] "
-                 f"AND RefSeq[Filter] AND mRNA[Filter]")
+        query = f"{gene_symbol}[Gene Name] AND {org}[Organism] AND RefSeq[Filter] AND mRNA[Filter]"
 
         try:
             _throttle(self.min_interval)
@@ -138,50 +143,60 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
         except urllib.error.HTTPError as e:
             raise _classify_http_error(e, gene_symbol) from e
         except urllib.error.URLError as e:
-            raise AdapterUnavailable(f"network error: {e.reason}",
-                                     source=_SOURCE, identifier=gene_symbol) from e
+            raise AdapterUnavailable(
+                f"network error: {e.reason}", source=_SOURCE, identifier=gene_symbol
+            ) from e
         except OSError as e:
-            raise AdapterUnavailable(f"network error: {e}",
-                                     source=_SOURCE, identifier=gene_symbol) from e
+            raise AdapterUnavailable(
+                f"network error: {e}", source=_SOURCE, identifier=gene_symbol
+            ) from e
         except (RuntimeError, ValueError) as e:
-            raise AdapterResponseError(f"malformed esearch response: {e}",
-                                       source=_SOURCE, identifier=gene_symbol) from e
+            raise AdapterResponseError(
+                f"malformed esearch response: {e}", source=_SOURCE, identifier=gene_symbol
+            ) from e
 
         ids = result.get("IdList", [])
         if not ids:
             raise TranscriptNotFound(
-                f"no RefSeq mRNA in {species}", source=_SOURCE, identifier=gene_symbol)
+                f"no RefSeq mRNA in {species}", source=_SOURCE, identifier=gene_symbol
+            )
 
         try:
             _throttle(self.min_interval)
             records = []
-            with Entrez.efetch(db="nucleotide", id=ids,
-                               rettype="fasta", retmode="text") as handle:
+            with Entrez.efetch(db="nucleotide", id=ids, rettype="fasta", retmode="text") as handle:
                 for rec in SeqIO.parse(handle, "fasta"):
-                    records.append(TranscriptRecord(
-                        transcript_id=rec.id,
-                        gene_symbol=gene_symbol,
-                        species=species,
-                        sequence=str(rec.seq),
-                        source=_SOURCE,
-                        description=rec.description,
-                    ))
+                    records.append(
+                        TranscriptRecord(
+                            transcript_id=rec.id,
+                            gene_symbol=gene_symbol,
+                            species=species,
+                            sequence=str(rec.seq),
+                            source=_SOURCE,
+                            description=rec.description,
+                        )
+                    )
         except urllib.error.HTTPError as e:
             raise _classify_http_error(e, gene_symbol) from e
         except urllib.error.URLError as e:
-            raise AdapterUnavailable(f"network error: {e.reason}",
-                                     source=_SOURCE, identifier=gene_symbol) from e
+            raise AdapterUnavailable(
+                f"network error: {e.reason}", source=_SOURCE, identifier=gene_symbol
+            ) from e
         except OSError as e:
-            raise AdapterUnavailable(f"network error: {e}",
-                                     source=_SOURCE, identifier=gene_symbol) from e
+            raise AdapterUnavailable(
+                f"network error: {e}", source=_SOURCE, identifier=gene_symbol
+            ) from e
         except ValueError as e:
-            raise AdapterResponseError(f"malformed FASTA: {e}",
-                                       source=_SOURCE, identifier=gene_symbol) from e
+            raise AdapterResponseError(
+                f"malformed FASTA: {e}", source=_SOURCE, identifier=gene_symbol
+            ) from e
 
         if not records:
             raise TranscriptNotFound(
                 "esearch returned ids but efetch yielded no sequences",
-                source=_SOURCE, identifier=gene_symbol)
+                source=_SOURCE,
+                identifier=gene_symbol,
+            )
 
         self._write_cache(cache_key, records)
         return records
@@ -199,23 +214,28 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
         Entrez, SeqIO = self._entrez()
         try:
             _throttle(self.min_interval)
-            with Entrez.efetch(db="nucleotide", id=transcript_id,
-                               rettype="fasta", retmode="text") as handle:
+            with Entrez.efetch(
+                db="nucleotide", id=transcript_id, rettype="fasta", retmode="text"
+            ) as handle:
                 rec = next(SeqIO.parse(handle, "fasta"))
         except StopIteration:
-            raise TranscriptNotFound("accession returned no records",
-                                     source=_SOURCE, identifier=transcript_id) from None
+            raise TranscriptNotFound(
+                "accession returned no records", source=_SOURCE, identifier=transcript_id
+            ) from None
         except urllib.error.HTTPError as e:
             raise _classify_http_error(e, transcript_id) from e
         except urllib.error.URLError as e:
-            raise AdapterUnavailable(f"network error: {e.reason}",
-                                     source=_SOURCE, identifier=transcript_id) from e
+            raise AdapterUnavailable(
+                f"network error: {e.reason}", source=_SOURCE, identifier=transcript_id
+            ) from e
         except OSError as e:
-            raise AdapterUnavailable(f"network error: {e}",
-                                     source=_SOURCE, identifier=transcript_id) from e
+            raise AdapterUnavailable(
+                f"network error: {e}", source=_SOURCE, identifier=transcript_id
+            ) from e
         except ValueError as e:
-            raise AdapterResponseError(f"malformed FASTA: {e}",
-                                       source=_SOURCE, identifier=transcript_id) from e
+            raise AdapterResponseError(
+                f"malformed FASTA: {e}", source=_SOURCE, identifier=transcript_id
+            ) from e
 
         tr = TranscriptRecord(
             transcript_id=rec.id,
@@ -231,6 +251,7 @@ class NCBIRefSeqAdapter(TranscriptAdapter):
     def is_available(self) -> bool:
         try:
             import Bio.Entrez  # noqa: F401
+
             return True
         except ImportError:
             return False

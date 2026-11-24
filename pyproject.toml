@@ -77,6 +77,33 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP"]
+ignore = [
+    # The formatter enforces line length for everything it can reflow. Of the 51 lines
+    # left over 100 after `ruff format`, not one is Python it could split: 40 are message
+    # strings and comments, 10 are CSS declarations inside ui_web/palette.py's stylesheet,
+    # and one is a docstring continuation. Breaking CSS up to satisfy a Python rule makes
+    # the stylesheet harder to read, not easier.
+    "E501",
+    # Domain and library naming. mRNA_base_to_rN and rN are how the protocols are written;
+    # Entrez and SeqIO are Biopython's own names; MeltingTemp as mt is its documented idiom.
+    "N802",
+    "N806",
+    "N813",
+    # core/errors.py names exceptions for what happened — TranscriptNotFound,
+    # BlastUnavailable — and the pipeline reads better for it. Renaming every one to
+    # end in "Error" is a wide API change for a naming rule.
+    "N818",
+    # `l` for a label in a short for-loop, consistent with c / r / n / t elsewhere.
+    "E741",
+    # str + Enum is deliberate: presets and saved projects round-trip through .value.
+    "UP042",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# These put their imports after a sys.path fix-up so they can run as scripts.
+"cli.py" = ["E402"]
+"tests/*" = ["E402"]
+"benchmarks/*" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"

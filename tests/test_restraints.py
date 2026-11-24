@@ -1,13 +1,21 @@
 """Tests for restraints merging, persistence, safety, hashing, diff (Phase 2)."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
-from data.models import RestraintsProfile, ActiveRestraints, Protocol, ScoringWeights
+
 from core.restraints import (
-    build_active, validate_safety, validate_restraints_consistency,
-    SafetyError, load_all_presets, compare_profiles, bump_version
+    SafetyError,
+    build_active,
+    bump_version,
+    compare_profiles,
+    load_all_presets,
+    validate_restraints_consistency,
 )
+from data.models import Protocol, RestraintsProfile, ScoringWeights
 
 
 def test_default_profile_values():
@@ -93,6 +101,7 @@ def test_load_presets():
 
 # Phase 2 tests
 
+
 def test_compute_hash_deterministic():
     p = RestraintsProfile(id="test", tm_min=65.0, gc_min=0.40)
     h1 = p.compute_hash()
@@ -155,10 +164,11 @@ def test_scoring_weights_in_profile():
 
 
 def test_scoring_weights_sum_warning():
-    p = RestraintsProfile(weights=ScoringWeights(
-        tm_balance=0.5, gc_content=0.5, junction_quality=0.5,
-        specificity=0.5, structure=0.5
-    ))
+    p = RestraintsProfile(
+        weights=ScoringWeights(
+            tm_balance=0.5, gc_content=0.5, junction_quality=0.5, specificity=0.5, structure=0.5
+        )
+    )
     warns = validate_restraints_consistency(p)
     assert any("weights sum" in w.lower() for w in warns)
 

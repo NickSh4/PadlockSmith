@@ -1,13 +1,14 @@
 """Tests for genomic region consensus finding."""
-import sys
+
 import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pytest
 from core.regions import (
     DesignableRegion,
-    find_consensus_regions,
     build_designable_regions,
+    find_consensus_regions,
 )
 
 
@@ -32,7 +33,9 @@ class TestFindConsensusRegions:
             "NM_002": seq,
         }
         regions = find_consensus_regions(sequences, min_length=10)
-        assert len(regions) == 1, f"Should find 1 region for identical sequences, got {len(regions)}"
+        assert len(regions) == 1, (
+            f"Should find 1 region for identical sequences, got {len(regions)}"
+        )
         start, end, consensus_seq = regions[0]
         assert consensus_seq == seq
 
@@ -83,7 +86,9 @@ class TestFindConsensusRegions:
 
         # With min_length=8, flanks (11bp each) should be kept
         regions_8 = find_consensus_regions(sequences, min_length=8)
-        assert any(end - start >= 8 for start, end, _ in regions_8) or len(regions_8) > 0, "Should have regions >= 8bp"
+        assert any(end - start >= 8 for start, end, _ in regions_8) or len(regions_8) > 0, (
+            "Should have regions >= 8bp"
+        )
 
         # With min_length=100, nothing should match
         regions_100 = find_consensus_regions(sequences, min_length=100)

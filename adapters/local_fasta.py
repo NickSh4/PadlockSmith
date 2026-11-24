@@ -5,7 +5,9 @@ implementation silently matched ``VIM`` inside ``VIMENTIN`` and ``ACT``
 inside ``ACTA2``, which would hand the designer the wrong transcript and
 produce probes against an unintended gene.
 """
+
 from __future__ import annotations
+
 import logging
 import re
 from pathlib import Path
@@ -37,7 +39,8 @@ def _symbols(desc: str) -> set[str]:
 class LocalFastaAdapter(TranscriptAdapter):
     def __init__(self, fasta_path: str = ""):
         self.fasta_path = fasta_path
-        self._records: dict[str, TranscriptRecord] | None = None
+        self._records: dict[str, TranscriptRecord] = {}
+        self._loaded = False
         self._tokens_by_id: dict[str, set[str]] = {}
 
     # ── Parsing ──────────────────────────────────────────────
@@ -48,7 +51,7 @@ class LocalFastaAdapter(TranscriptAdapter):
         Raises:
             AdapterUnavailable: path is unset, missing, or unreadable.
         """
-        if self._records is not None:
+        if self._loaded:
             return
 
         if not self.fasta_path:
@@ -62,7 +65,6 @@ class LocalFastaAdapter(TranscriptAdapter):
         except OSError as e:
             raise AdapterUnavailable(f"cannot read {path}: {e}", source=_SOURCE) from e
 
-        self._records = {}
         current_id = ""
         current_desc = ""
         current_seq: list[str] = []
@@ -81,8 +83,7 @@ class LocalFastaAdapter(TranscriptAdapter):
             )
             self._records[current_id] = rec
             # Index the id's tokens (accession, "Actb|NM_…" prefix) and the description's symbol
-            self._tokens_by_id[current_id] = (
-                _tokens(current_id) | _symbols(current_desc))
+            self._tokens_by_id[current_id] = _tokens(current_id) | _symbols(current_desc)
 
         for line in text.splitlines():
             line = line.strip()
@@ -98,15 +99,15 @@ class LocalFastaAdapter(TranscriptAdapter):
 
         if not self._records:
             raise AdapterUnavailable(
-                f"no sequences parsed from {path}. Is it valid FASTA?",
-                source=_SOURCE)
+                f"no sequences parsed from {path}. Is it valid FASTA?", source=_SOURCE
+            )
 
+        self._loaded = True
         log.info("Loaded %d sequences from %s", len(self._records), path)
 
     # ── Lookup ───────────────────────────────────────────────
 
-    def fetch_by_gene(self, gene_symbol: str,
-                      species: str = "") -> list[TranscriptRecord]:
+    def fetch_by_gene(self, gene_symbol: str, species: str = "") -> list[TranscriptRecord]:
         """Return records whose id or description symbol field is ``gene_symbol``.
 
         Matching is exact on whole tokens (case-insensitive), so ``VIM``
@@ -123,14 +124,15 @@ class LocalFastaAdapter(TranscriptAdapter):
             raise TranscriptNotFound("empty gene symbol", source=_SOURCE)
 
         matches = [
-            rec for tid, rec in self._records.items()
-            if needle in self._tokens_by_id.get(tid, ())
+            rec for tid, rec in self._records.items() if needle in self._tokens_by_id.get(tid, ())
         ]
 
         if not matches:
             raise TranscriptNotFound(
                 f"no sequence in {Path(self.fasta_path).name} carries the token",
-                source=_SOURCE, identifier=gene_symbol)
+                source=_SOURCE,
+                identifier=gene_symbol,
+            )
         return matches
 
     def fetch_by_id(self, transcript_id: str) -> TranscriptRecord | None:
@@ -138,8 +140,9 @@ class LocalFastaAdapter(TranscriptAdapter):
         self._load()
         rec = self._records.get(transcript_id)
         if rec is None:
-            raise TranscriptNotFound("no such transcript id in FASTA",
-                                     source=_SOURCE, identifier=transcript_id)
+            raise TranscriptNotFound(
+                "no such transcript id in FASTA", source=_SOURCE, identifier=transcript_id
+            )
         return rec
 
     def is_available(self) -> bool:

@@ -1,5 +1,7 @@
 """Background design run for one project. Pages poll `runner.lines` with ui.timer."""
+
 from __future__ import annotations
+
 import threading
 
 from core.genotyping import run_genotyping
@@ -7,7 +9,7 @@ from core.pipeline import run_pipeline, run_variant_pipeline
 from core.restraints import build_active, load_all_presets
 from core.variants import parse_hgvs_batch
 from data import project_store as store
-from data.models import Protocol, SPECIES_REGISTRY
+from data.models import SPECIES_REGISTRY, Protocol
 from qc.blast import source_mismatch
 
 
@@ -19,10 +21,15 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
     """Run every panel of the project and merge the probes (locked probes survive)."""
     meta = store.load_meta(slug)
     presets = load_all_presets()
-    common = dict(species=meta["species"], transcript_source=meta["source"],
-                  local_fasta_path=meta["fasta_path"], lbar_map=meta["barcodes"],
-                  genome_build=getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "GRCh38"),
-                  on_progress=log, cancel_event=cancel)
+    common = dict(
+        species=meta["species"],
+        transcript_source=meta["source"],
+        local_fasta_path=meta["fasta_path"],
+        lbar_map=meta["barcodes"],
+        genome_build=getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "GRCh38"),
+        on_progress=log,
+        cancel_event=cancel,
+    )
     blast = meta.get("blast") or {}
     blast_on = bool(blast.get("enabled") and blast.get("db"))
     if blast_on and (warn := source_mismatch(blast["db"], meta["source"])):
@@ -38,10 +45,18 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
             if blast_on:
                 log("BLAST skipped for genotyping: the arms target the other species by design")
             cands, notes, nf, fl = run_genotyping(
-                meta["genotyping_genes"], active, meta["species"], meta["species_b"],
-                meta["source"], meta["fasta_path"], meta.get("fasta_path_b", ""),
-                lbar_map=meta["barcodes"], sites_per_gene=meta.get("sites_per_gene", 3),
-                on_progress=log, cancel_event=cancel)
+                meta["genotyping_genes"],
+                active,
+                meta["species"],
+                meta["species_b"],
+                meta["source"],
+                meta["fasta_path"],
+                meta.get("fasta_path_b", ""),
+                lbar_map=meta["barcodes"],
+                sites_per_gene=meta.get("sites_per_gene", 3),
+                on_progress=log,
+                cancel_event=cancel,
+            )
             ran.add(panel)
             new += [("genotyping", c) for c in cands]
             not_found |= set(nf)

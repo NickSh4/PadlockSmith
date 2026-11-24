@@ -1,5 +1,8 @@
 """Tests for k-mer uniqueness prefilter (Phase 2)."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from qc.kmer import KmerIndex, kmer_prefilter
@@ -27,30 +30,36 @@ def test_kmer_query():
 
 def test_kmer_off_target_hits():
     idx = KmerIndex(k=5)
-    idx.build_from_sequences({
-        "TX1": "ATCGATCGATCG",
-        "TX2": "ATCGATCGATCG",  # same sequence = shared k-mers
-    })
+    idx.build_from_sequences(
+        {
+            "TX1": "ATCGATCGATCG",
+            "TX2": "ATCGATCGATCG",  # same sequence = shared k-mers
+        }
+    )
     hits = idx.count_off_target_hits("ATCGA", "TX1")
     assert hits > 0  # TX2 shares k-mers
 
 
 def test_kmer_unique_sequence():
     idx = KmerIndex(k=5)
-    idx.build_from_sequences({
-        "TX1": "ATCGATCGATCG",
-        "TX2": "TTTTTTTTTTTTT",  # completely different
-    })
+    idx.build_from_sequences(
+        {
+            "TX1": "ATCGATCGATCG",
+            "TX2": "TTTTTTTTTTTTT",  # completely different
+        }
+    )
     hits = idx.count_off_target_hits("ATCGA", "TX1")
     assert hits == 0  # no shared k-mers
 
 
 def test_check_arm_pass():
     idx = KmerIndex(k=5)
-    idx.build_from_sequences({
-        "TX1": "ATCGATCGATCG",
-        "TX2": "TTTTTTTTTTTTT",
-    })
+    idx.build_from_sequences(
+        {
+            "TX1": "ATCGATCGATCG",
+            "TX2": "TTTTTTTTTTTTT",
+        }
+    )
     passed, hits = idx.check_arm("ATCGA", "TX1", max_hits=3)
     assert passed
     assert hits == 0
@@ -60,12 +69,14 @@ def test_check_arm_fail():
     # Use a longer sequence with more k-mers to ensure off-target detection
     idx = KmerIndex(k=5)
     shared_seq = "ATCGATCGATCGATCGATCG"
-    idx.build_from_sequences({
-        "TX1": shared_seq,
-        "TX2": shared_seq,
-        "TX3": shared_seq,
-        "TX4": shared_seq,
-    })
+    idx.build_from_sequences(
+        {
+            "TX1": shared_seq,
+            "TX2": shared_seq,
+            "TX3": shared_seq,
+            "TX4": shared_seq,
+        }
+    )
     # Query with a longer arm that has multiple k-mers
     passed, hits = idx.check_arm(shared_seq[:10], "TX1", max_hits=0)
     assert not passed
@@ -82,9 +93,11 @@ def test_kmer_prefilter_no_index():
 
 def test_kmer_prefilter_with_index():
     idx = KmerIndex(k=5)
-    idx.build_from_sequences({
-        "TX1": "ATCGATCGATCG",
-        "TX2": "TTTTTTTTTTTTT",
-    })
+    idx.build_from_sequences(
+        {
+            "TX1": "ATCGATCGATCG",
+            "TX2": "TTTTTTTTTTTTT",
+        }
+    )
     passed, h5, h3 = kmer_prefilter("ATCGA", "TTTTT", "TX1", idx, max_hits=3)
     assert passed  # unique enough

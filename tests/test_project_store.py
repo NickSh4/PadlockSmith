@@ -1,4 +1,5 @@
 """Project folders: create, design merge with locks, states, rename/duplicate/delete, history."""
+
 import os
 import random
 import sys
@@ -23,8 +24,9 @@ def candidates():
     rng = random.Random(3)
     seq = "".join(rng.choice("ACGT") for _ in range(1500))
     p = load_all_presets()["t4rnl2_sop_default"]
-    return run_pipeline(["G"], build_active(p), Protocol.T4RNL2,
-                        isoform_sequences={"G": {"T": seq}}).candidates
+    return run_pipeline(
+        ["G"], build_active(p), Protocol.T4RNL2, isoform_sequences={"G": {"T": seq}}
+    ).candidates
 
 
 def test_probe_round_trips_through_disk(candidates):
@@ -32,8 +34,13 @@ def test_probe_round_trips_through_disk(candidates):
     store.merge_design(slug, candidates, {"expression"})
     back = [p["probe"] for p in store.load_probes(slug)]
     for a, b in zip(sorted(candidates, key=lambda c: c.junction_pos), back):
-        assert (a.arm3, a.arm5, a.rn_bases, a.idt_notation, a.score.total) == \
-               (b.arm3, b.arm5, b.rn_bases, b.idt_notation, b.score.total)
+        assert (a.arm3, a.arm5, a.rn_bases, a.idt_notation, a.score.total) == (
+            b.arm3,
+            b.arm5,
+            b.rn_bases,
+            b.idt_notation,
+            b.score.total,
+        )
 
 
 def test_rerun_keeps_locked_and_replaces_the_rest(candidates):
@@ -107,6 +114,7 @@ def test_export_writes_per_panel_and_freezes_idt_revision(candidates):
 def test_probe_qc_has_no_false_blockers(candidates):
     """Probes of one gene share a barcode; WT/MUT share arms — neither is a blocker."""
     from ui_web.page_qc import run_qc
+
     slug = store.new_project("Cortex", {"expression": "T4RNL2"})
     store.merge_design(slug, candidates, {"expression"})
     probes = store.load_probes(slug)
@@ -144,13 +152,21 @@ def test_plate_export_and_diff_since_order(candidates):
     lines = store.export_project(slug, "plate")
     assert "plate(s)" in lines[0] and "enter your IDT prices" in lines[0]
     rev = store.load_meta(slug)["revision"]
-    assert {p.name for p in store.exports(slug)} == {f"r{rev}_expression_plate_order.csv",
-                                                     f"r{rev}_expression_pooling.csv"}
+    assert {p.name for p in store.exports(slug)} == {
+        f"r{rev}_expression_plate_order.csv",
+        f"r{rev}_expression_pooling.csv",
+    }
     import csv
-    with open(store.root() / slug / "exports" / f"r{rev}_expression_plate_order.csv", encoding="utf-8-sig") as f:
+
+    with open(
+        store.root() / slug / "exports" / f"r{rev}_expression_plate_order.csv", encoding="utf-8-sig"
+    ) as f:
         table = list(csv.reader(f))
     assert table[0][:4] == ["Plate Name", "Well Position", "Sequence Name", "Sequence"]
-    assert table[1][:2] == [f"{slug}_expression plate 1", "A1"] and table[1][4] == "4 nmole Ultramer DNA Plate Oligo"
+    assert (
+        table[1][:2] == [f"{slug}_expression plate 1", "A1"]
+        and table[1][4] == "4 nmole Ultramer DNA Plate Oligo"
+    )
     assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}
 
     probes = store.load_probes(slug)
@@ -186,5 +202,7 @@ def test_diff_ignores_probes_left_out_of_a_passing_only_order(candidates):
     probes[0]["probe"].qc_errors.append("forced fail")  # never ordered
     store.save_probes(slug, probes)
     store.export_project(slug, "plate")
-    store.set_state(slug, [probes[1]["id"]], "locked")  # raises the revision, changes nothing ordered
+    store.set_state(
+        slug, [probes[1]["id"]], "locked"
+    )  # raises the revision, changes nothing ordered
     assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}

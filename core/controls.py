@@ -3,15 +3,18 @@
 Generates positive control probes from housekeeping genes.
 Uses the same design pipeline but with relaxed restraints for guaranteed success.
 """
-from __future__ import annotations
-from typing import Optional
-from data.models import (
-    ProbeTarget, ProbeCandidate, RestraintsProfile, ActiveRestraints,
-    ControlProbeConfig, Protocol
-)
-from core.restraints import build_active
-from core.designer import design_probes
 
+from __future__ import annotations
+
+from core.designer import design_probes
+from core.restraints import build_active
+from data.models import (
+    ControlProbeConfig,
+    ProbeCandidate,
+    ProbeTarget,
+    Protocol,
+    RestraintsProfile,
+)
 
 # Relaxed restraints for control probes (wider windows to ensure we get hits)
 CONTROL_RELAXATION = {
@@ -61,8 +64,12 @@ def design_control_probes(
     # Try normal restraints first
     active = build_active(base_restraints)
     candidates, _diag = design_probes(
-        target, active, protocol,
-        lbar_id=lbar_id, lbar_seq=lbar_seq, anchor_name=anchor_name,
+        target,
+        active,
+        protocol,
+        lbar_id=lbar_id,
+        lbar_seq=lbar_seq,
+        anchor_name=anchor_name,
     )
 
     if len(candidates) >= num_probes:
@@ -71,8 +78,12 @@ def design_control_probes(
     # Relax restraints
     active_relaxed = build_active(base_restraints, CONTROL_RELAXATION)
     candidates, _diag = design_probes(
-        target, active_relaxed, protocol,
-        lbar_id=lbar_id, lbar_seq=lbar_seq, anchor_name=anchor_name,
+        target,
+        active_relaxed,
+        protocol,
+        lbar_id=lbar_id,
+        lbar_seq=lbar_seq,
+        anchor_name=anchor_name,
     )
 
     return candidates[:num_probes]
@@ -116,7 +127,9 @@ def generate_all_controls(
         target = make_control_target(gene, transcript_id, mrna_seq, start, end)
 
         probes = design_control_probes(
-            target, base_restraints, protocol,
+            target,
+            base_restraints,
+            protocol,
             num_probes=config.num_per_gene,
             lbar_id=f"CTRL_{gene}",
             lbar_seq=lbar_seq,

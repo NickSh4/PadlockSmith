@@ -1,18 +1,24 @@
 """Tests for export functionality (CSV, TSV, IDT)."""
-import sys
+
 import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import csv
 import tempfile
 from pathlib import Path
-import pytest
-from data.models import (
-    ProbeTarget, ProbeCandidate, Protocol, ProbeScore, QCReport, ProvenanceMetadata
-)
-from export.csv_export import export_csv, export_tsv, COLUMNS
-from export.idt_export import export_idt_order
 
+from data.models import (
+    ProbeCandidate,
+    ProbeScore,
+    ProbeTarget,
+    Protocol,
+    ProvenanceMetadata,
+    QCReport,
+)
+from export.csv_export import COLUMNS, export_csv, export_tsv
+from export.idt_export import export_idt_order
 
 # One barcode per gene: the IDT export refuses two probes that share one, because
 # their signals could not be told apart after synthesis.
@@ -107,7 +113,7 @@ class TestCSVExport:
 
             export_csv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.reader(f)
                 header = next(reader)
                 assert header == COLUMNS, f"Header mismatch. Expected {COLUMNS}, got {header}"
@@ -120,7 +126,7 @@ class TestCSVExport:
 
             export_csv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
                 # Check that key columns exist
@@ -139,7 +145,7 @@ class TestCSVExport:
 
             export_csv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
                 assert row["gene"] == "TP53"
@@ -159,7 +165,7 @@ class TestCSVExport:
 
             export_csv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 rows = list(reader)
                 assert len(rows) == 3, f"Should have 3 data rows, got {len(rows)}"
@@ -175,7 +181,7 @@ class TestCSVExport:
 
             export_csv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.reader(f)
                 header = next(reader)
                 assert header == COLUMNS
@@ -194,7 +200,7 @@ class TestTSVExport:
 
             export_tsv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 first_line = f.readline()
                 # Should have tabs
                 assert "\t" in first_line, "TSV should have tab separators"
@@ -212,9 +218,9 @@ class TestTSVExport:
             export_csv(candidates, csv_path)
             export_tsv(candidates, tsv_path)
 
-            with open(csv_path, "r") as f:
+            with open(csv_path) as f:
                 csv_header = next(csv.reader(f))
-            with open(tsv_path, "r") as f:
+            with open(tsv_path) as f:
                 tsv_header = next(csv.reader(f, delimiter="\t"))
 
             assert csv_header == tsv_header, "CSV and TSV should have same columns"
@@ -228,7 +234,7 @@ class TestTSVExport:
 
             export_tsv(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f, delimiter="\t")
                 row = next(reader)
                 assert row["gene"] == "BRCA1"
@@ -256,12 +262,21 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
-                expected_keys = {"Name", "Sequence", "Scale", "Purification", "Product Type", "Is Control"}
+                expected_keys = {
+                    "Name",
+                    "Sequence",
+                    "Scale",
+                    "Purification",
+                    "Product Type",
+                    "Is Control",
+                }
                 actual_keys = set(row.keys())
-                assert expected_keys.issubset(actual_keys), f"Missing columns. Expected {expected_keys}, got {actual_keys}"
+                assert expected_keys.issubset(actual_keys), (
+                    f"Missing columns. Expected {expected_keys}, got {actual_keys}"
+                )
 
     def test_export_idt_order_kod_protocol(self):
         """KOD protocol should be "Ultramer RNA Oligo"."""
@@ -272,10 +287,12 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
-                assert row["Product Type"] == "Ultramer RNA Oligo", f"KOD should be RNA Oligo, got {row['Product Type']}"
+                assert row["Product Type"] == "Ultramer RNA Oligo", (
+                    f"KOD should be RNA Oligo, got {row['Product Type']}"
+                )
 
     def test_export_idt_order_t4rnl2_protocol(self):
         """T4RNL2 protocol should be "Ultramer RNA Oligo"."""
@@ -286,10 +303,12 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
-                assert row["Product Type"] == "Ultramer RNA Oligo", f"T4RNL2 should be RNA Oligo, got {row['Product Type']}"
+                assert row["Product Type"] == "Ultramer RNA Oligo", (
+                    f"T4RNL2 should be RNA Oligo, got {row['Product Type']}"
+                )
 
     def test_export_idt_order_scrinshot_protocol(self):
         """SCRINSHOT protocol should be "DNA Ultramer"."""
@@ -300,10 +319,12 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
-                assert row["Product Type"] == "DNA Ultramer", f"SCRINSHOT should be DNA Ultramer, got {row['Product Type']}"
+                assert row["Product Type"] == "DNA Ultramer", (
+                    f"SCRINSHOT should be DNA Ultramer, got {row['Product Type']}"
+                )
 
     def test_export_idt_order_kod_has_5phos_prefix(self):
         """KOD sequence should have /5Phos/ prefix."""
@@ -314,11 +335,13 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
                 sequence = row["Sequence"]
-                assert sequence.startswith("/5Phos/"), f"KOD sequence should start with /5Phos/, got {sequence[:20]}"
+                assert sequence.startswith("/5Phos/"), (
+                    f"KOD sequence should start with /5Phos/, got {sequence[:20]}"
+                )
 
     def test_export_idt_order_scrinshot_has_5phos_prefix(self):
         """SCRINSHOT sequence should have /5Phos/ prefix."""
@@ -329,11 +352,13 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
                 sequence = row["Sequence"]
-                assert sequence.startswith("/5Phos/"), f"SCRINSHOT sequence should start with /5Phos/, got {sequence[:20]}"
+                assert sequence.startswith("/5Phos/"), (
+                    f"SCRINSHOT sequence should start with /5Phos/, got {sequence[:20]}"
+                )
 
     def test_export_idt_order_control_naming(self):
         """Control probes should have CTRL_ prefix in name."""
@@ -362,10 +387,12 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 row = next(reader)
-                assert row["Name"].startswith("CTRL_"), f"Control probe name should start with CTRL_, got {row['Name']}"
+                assert row["Name"].startswith("CTRL_"), (
+                    f"Control probe name should start with CTRL_, got {row['Name']}"
+                )
                 assert row["Is Control"] == "True"
 
     def test_export_idt_order_multiple_candidates(self):
@@ -380,7 +407,7 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 rows = list(reader)
                 assert len(rows) == 3, f"Should have 3 rows, got {len(rows)}"
@@ -396,7 +423,7 @@ class TestIDTExport:
 
             export_idt_order(candidates, path)
 
-            with open(path, "r") as f:
+            with open(path) as f:
                 reader = csv.DictReader(f)
                 rows = list(reader)
                 assert len(rows) == 0, "Empty candidate list should have no data rows"

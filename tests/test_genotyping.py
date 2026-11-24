@@ -1,4 +1,5 @@
 """Genotyping: sites differ by one base with identical arms; pairs differ only in the rN."""
+
 import os
 import random
 import sys
@@ -16,7 +17,7 @@ def _seq(n, seed):
 
 
 def _mutate(seq, pos):
-    return seq[:pos] + {"A": "C", "C": "G", "G": "T", "T": "A"}[seq[pos]] + seq[pos + 1:]
+    return seq[:pos] + {"A": "C", "C": "G", "G": "T", "T": "A"}[seq[pos]] + seq[pos + 1 :]
 
 
 def test_single_difference_with_identical_flanks_is_a_site():
@@ -55,8 +56,8 @@ def test_pairs_share_arms_and_differ_only_in_rn():
         assert pa.rn_bases != pb.rn_bases
         # the shared arms bind both species
         for seq in (a, b):
-            assert reverse_complement(pa.arm3) == seq[j - len(pa.arm3):j]
-            assert reverse_complement(pa.arm5) == seq[j + 1:j + 1 + len(pa.arm5)]
+            assert reverse_complement(pa.arm3) == seq[j - len(pa.arm3) : j]
+            assert reverse_complement(pa.arm5) == seq[j + 1 : j + 1 + len(pa.arm5)]
         assert (pa.lbar_id, pb.lbar_id) == ("mouse", "rat")
 
 
@@ -70,8 +71,8 @@ def test_gene_without_a_site_is_kept_with_a_note():
 def test_wobble_mismatch_is_flagged():
     a = _seq(400, 6)
     pos = 200
-    a = a[:pos] + "C" + a[pos + 1:]  # A-probe rN = rG ...
-    b = a[:pos] + "T" + a[pos + 1:]  # ... facing T in species B: G·U wobble
+    a = a[:pos] + "C" + a[pos + 1 :]  # A-probe rN = rG ...
+    b = a[:pos] + "T" + a[pos + 1 :]  # ... facing T in species B: G·U wobble
     active = build_active(load_all_presets()["kod_sop_default"])
     res = design_gene("G", "TA", a, b, active, "mouse", "rat", "A" * 20, "C" * 20)
     if res.pairs:  # the site may also fail other rules, but it is never dropped silently
@@ -80,7 +81,9 @@ def test_wobble_mismatch_is_flagged():
 
 def test_genotyping_project_end_to_end(tmp_path, monkeypatch):
     import threading
+
     import pytest
+
     from data import project_store as store
     from ui_web.worker import design_project
 
@@ -94,11 +97,18 @@ def test_genotyping_project_end_to_end(tmp_path, monkeypatch):
     fb.write_text(f">Actb|NM_RAT\n{b}\n", encoding="utf-8")
 
     with pytest.raises(ValueError):
-        store.new_project("Bad", {"genotyping": "T4RNL2"}, species="Mus musculus",
-                          species_b="Rattus norvegicus")
-    slug = store.new_project("Graft", {"genotyping": "KOD"}, species="Mus musculus",
-                             source="Local_FASTA", fasta_path=str(fa),
-                             species_b="Rattus norvegicus", fasta_path_b=str(fb))
+        store.new_project(
+            "Bad", {"genotyping": "T4RNL2"}, species="Mus musculus", species_b="Rattus norvegicus"
+        )
+    slug = store.new_project(
+        "Graft",
+        {"genotyping": "KOD"},
+        species="Mus musculus",
+        source="Local_FASTA",
+        fasta_path=str(fa),
+        species_b="Rattus norvegicus",
+        fasta_path_b=str(fb),
+    )
     meta = store.load_meta(slug)
     meta["genotyping_genes"] = ["Actb", "Solo"]
     store.save_meta(slug, meta)

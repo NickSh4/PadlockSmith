@@ -2,20 +2,23 @@
 
 Each protocol defines chemistry behavior, junction logic, and how to interpret restraints.
 """
+
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from data.models import (
-    Protocol, RestraintsProfile, ProbeCandidate, ProbeTarget, ANCHORS
-)
+
 from core.sequence import (
-    reverse_complement, gc_content, max_homopolymer,
-    is_purine, dna_to_rna_notation, mRNA_base_to_rN
+    is_purine,
+    max_homopolymer,
+    mRNA_base_to_rN,
 )
 from core.tm import arm_tm
+from data.models import ANCHORS, ProbeCandidate, ProbeTarget, Protocol, RestraintsProfile
 
 
 class ProtocolStrategy(ABC):
     """Base class for protocol-specific probe design logic."""
+
     protocol: Protocol
 
     @abstractmethod
@@ -34,8 +37,9 @@ class ProtocolStrategy(ABC):
         ...
 
     @abstractmethod
-    def validate_junction(self, pre_rn_base: str, post_phos_base: str,
-                          r: RestraintsProfile) -> tuple[str, str]:
+    def validate_junction(
+        self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile
+    ) -> tuple[str, str]:
         """Return (category, message) for junction quality.
 
         For KOD/T4RNL2: pre_rn_base = arm5[-1] (last base before rN),
@@ -45,8 +49,7 @@ class ProtocolStrategy(ABC):
         """
         ...
 
-    def score_junction(self, pre_rn_base: str, post_phos_base: str,
-                       r: RestraintsProfile) -> int:
+    def score_junction(self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile) -> int:
         """Score junction: 2=preferred, 1=neutral, 0=nonpreferred."""
         cat, _ = self.validate_junction(pre_rn_base, post_phos_base, r)
         return {"preferred": 2, "neutral": 1, "nonpreferred": 0}.get(cat, 1)
@@ -56,7 +59,9 @@ class ProtocolStrategy(ABC):
         issues = []
         n = len(seq)
         if n < r.arm_length_min or n > r.arm_length_max:
-            issues.append(("error", f"{arm_name} length {n} outside [{r.arm_length_min}, {r.arm_length_max}]"))
+            issues.append(
+                ("error", f"{arm_name} length {n} outside [{r.arm_length_min}, {r.arm_length_max}]")
+            )
 
         # GC is a whole-target filter in the designer, not a per-arm rule.
 
@@ -78,7 +83,9 @@ class ProtocolKOD(ProtocolStrategy):
         # Single discriminatory rN at 3' end, complement of mRNA base at junction
         if target.variant_pos is not None:
             # SNV mode: rN = complement of variant base
-            mrna_base = target.variant_alt or target.mrna_sequence[target.target_start + target.variant_pos]
+            mrna_base = (
+                target.variant_alt or target.mrna_sequence[target.target_start + target.variant_pos]
+            )
         else:
             # Gene detection: rN = complement of junction base on mRNA
             # Junction base = the mRNA base right at the 3' arm boundary
@@ -97,8 +104,9 @@ class ProtocolKOD(ProtocolStrategy):
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
         return f"/5Phos/{core} {c.rn_bases}"
 
-    def validate_junction(self, pre_rn_base: str, post_phos_base: str,
-                          r: RestraintsProfile) -> tuple[str, str]:
+    def validate_junction(
+        self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile
+    ) -> tuple[str, str]:
         # KOD: prefer purine at -1 position (last base before rN = arm5[-1])
         b = pre_rn_base.upper()
         if r.kod_purine_at_minus1 == "enforce":
@@ -119,12 +127,15 @@ class ProtocolT4RNL2(ProtocolStrategy):
     The difference from KOD is the ligase used (T4 RNA Ligase 2 instead
     of KOD polymerase), which affects experimental but not design logic.
     """
+
     protocol = Protocol.T4RNL2
 
     def build_rn_suffix(self, target: ProbeTarget, junction_idx: int, r: RestraintsProfile) -> str:
         # Single discriminatory rN at 3' end — same as KOD
         if target.variant_pos is not None:
-            mrna_base = target.variant_alt or target.mrna_sequence[target.target_start + target.variant_pos]
+            mrna_base = (
+                target.variant_alt or target.mrna_sequence[target.target_start + target.variant_pos]
+            )
         else:
             mrna_base = target.mrna_sequence[junction_idx]
         return mRNA_base_to_rN(mrna_base)
@@ -140,8 +151,9 @@ class ProtocolT4RNL2(ProtocolStrategy):
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
         return f"/5Phos/{core} {c.rn_bases}"
 
-    def validate_junction(self, pre_rn_base: str, post_phos_base: str,
-                          r: RestraintsProfile) -> tuple[str, str]:
+    def validate_junction(
+        self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile
+    ) -> tuple[str, str]:
         # Same purine preference as KOD for junction
         b = pre_rn_base.upper()
         if is_purine(b):
@@ -166,8 +178,9 @@ class ProtocolSCRINSHOT(ProtocolStrategy):
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
         return f"/5Phos/{core}"
 
-    def validate_junction(self, pre_ligation_base: str, post_ligation_base: str,
-                          r: RestraintsProfile) -> tuple[str, str]:
+    def validate_junction(
+        self, pre_ligation_base: str, post_ligation_base: str, r: RestraintsProfile
+    ) -> tuple[str, str]:
         dinuc = (pre_ligation_base + post_ligation_base).upper()
         if dinuc in r.junction_preferred:
             return ("preferred", f"Junction dinucleotide {dinuc} is preferred")

@@ -4,6 +4,7 @@ apply_barcodes is the only code that edits probes after design, and it had no te
 Focus: the recorded probe length must follow the sequence it rebuilds, and barcodes
 that could not be decoded after synthesis must never reach an order.
 """
+
 import os
 import sys
 
@@ -17,12 +18,26 @@ from export.idt_export import check_barcodes, parse_barcodes  # noqa: E402
 
 
 def _probe(gene="ACTB", lbar_id="ACTB", lbar_seq="N" * 20):
-    target = ProbeTarget(gene_symbol=gene, transcript_id="NM_1", mrna_sequence="A" * 200,
-                         target_start=0, target_end=60)
-    c = ProbeCandidate(target=target, arm5="A" * 20, arm3="C" * 20, junction_pos=30,
-                       junction_shift=0, lbar_id=lbar_id, lbar_seq=lbar_seq,
-                       anchor_name="Anchor1", anchor_seq="T" * 20, rn_bases="rG",
-                       protocol=Protocol.KOD)
+    target = ProbeTarget(
+        gene_symbol=gene,
+        transcript_id="NM_1",
+        mrna_sequence="A" * 200,
+        target_start=0,
+        target_end=60,
+    )
+    c = ProbeCandidate(
+        target=target,
+        arm5="A" * 20,
+        arm3="C" * 20,
+        junction_pos=30,
+        junction_shift=0,
+        lbar_id=lbar_id,
+        lbar_seq=lbar_seq,
+        anchor_name="Anchor1",
+        anchor_seq="T" * 20,
+        rn_bases="rG",
+        protocol=Protocol.KOD,
+    )
     strategy = get_strategy(Protocol.KOD)
     c.full_sequence = strategy.assemble_probe(c)
     c.idt_notation = strategy.assemble_idt(c)
@@ -46,6 +61,7 @@ def test_recorded_length_follows_a_barcode_of_a_different_size():
 
     assert c.total_length == was + 8, "recorded length must track the rebuilt sequence"
     from export.plates import length
+
     assert length(c) == c.total_length, "the order sheet and the record must agree"
 
 
@@ -65,9 +81,7 @@ def test_parse_barcodes_rejects_mixed_lengths():
 
 
 def test_parse_barcodes_accepts_a_clean_file():
-    got = parse_barcodes(["gene,barcode",
-                          "KRAS,ACGTACGTACGTACGTACGT",
-                          "TP53,TTGCATTGCATTGCATTGCA"])
+    got = parse_barcodes(["gene,barcode", "KRAS,ACGTACGTACGTACGTACGT", "TP53,TTGCATTGCATTGCATTGCA"])
     assert got == {"KRAS": "ACGTACGTACGTACGTACGT", "TP53": "TTGCATTGCATTGCATTGCA"}
 
 
@@ -75,8 +89,10 @@ def test_export_refuses_two_genes_on_one_barcode():
     """parse_barcodes catches this on the way in, but a project's stored meta can be
     hand-edited or written by an older version, so the export is the backstop."""
     shared = "ACGTACGTACGTACGTACGT"
-    probes = [_probe(gene="KRAS", lbar_id="KRAS", lbar_seq=shared),
-              _probe(gene="TP53", lbar_id="TP53", lbar_seq=shared)]
+    probes = [
+        _probe(gene="KRAS", lbar_id="KRAS", lbar_seq=shared),
+        _probe(gene="TP53", lbar_id="TP53", lbar_seq=shared),
+    ]
     with pytest.raises(ValueError, match="collision"):
         check_barcodes(probes)
 

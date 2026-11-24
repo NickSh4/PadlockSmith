@@ -23,40 +23,51 @@ exist. ``PipelineResult`` therefore separates:
 Silently folding ``genes_failed`` into ``genes_not_found`` would let a
 flaky connection produce an incomplete probe panel with no warning.
 """
+
 from __future__ import annotations
+
 import datetime
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
 
-from data.models import (
-    Protocol, ProbeTarget, ProbeCandidate, ActiveRestraints, ANCHORS,
-    APP_VERSION, ProvenanceMetadata
-)
-from core.designer import design_probes, design_variant_probes
-from core.errors import (
-    AdapterError, AdapterRateLimited, AdapterUnavailable,
-    InvalidSequenceError, TranscriptNotFound,
-)
-from core.logger import PipelineLogger
-from core.sequence import validate_sequence
-from core.variants import VariantSpec, map_variant_to_mrna
-from core.regions import build_designable_regions, DesignableRegion
-from qc.kmer import KmerIndex
-from qc.blast import check_arms_specificity, blast_available
-from adapters.ncbi import NCBIRefSeqAdapter
 from adapters.ensembl import EnsemblAdapter
 from adapters.local_fasta import LocalFastaAdapter
-
+from adapters.ncbi import NCBIRefSeqAdapter
+from core.designer import design_probes, design_variant_probes
+from core.errors import (
+    AdapterError,
+    AdapterRateLimited,
+    AdapterUnavailable,
+    InvalidSequenceError,
+    TranscriptNotFound,
+)
+from core.logger import PipelineLogger
+from core.regions import DesignableRegion, build_designable_regions
+from core.sequence import validate_sequence
+from core.variants import VariantSpec, map_variant_to_mrna
+from data.models import (
+    ANCHORS,
+    APP_VERSION,
+    ActiveRestraints,
+    ProbeCandidate,
+    ProbeTarget,
+    Protocol,
+    ProvenanceMetadata,
+)
+from qc.blast import blast_available, check_arms_specificity
+from qc.kmer import KmerIndex
 
 # ═══════════════════════════════════════════════════════════════════
 # RESULT TYPES
 # ═══════════════════════════════════════════════════════════════════
 
+
 @dataclass
 class PipelineResult:
     """Complete results from a pipeline run."""
+
     candidates: list[ProbeCandidate] = field(default_factory=list)
     genes_found: list[str] = field(default_factory=list)
     genes_not_found: list[str] = field(default_factory=list)
@@ -77,6 +88,7 @@ class PipelineResult:
 @dataclass
 class FetchOutcome:
     """Result of the sequence-retrieval stage."""
+
     sequences: dict[str, dict[str, str]] = field(default_factory=dict)
     found: list[str] = field(default_factory=list)
     not_found: list[str] = field(default_factory=list)
@@ -91,6 +103,7 @@ class FetchOutcome:
 # ADAPTER SELECTION
 # ═══════════════════════════════════════════════════════════════════
 
+
 def _get_adapter(transcript_source: str, species: str, local_fasta_path: str):
     """Return the transcript adapter for the requested source."""
     if transcript_source == "Ensembl":
@@ -99,6 +112,7 @@ def _get_adapter(transcript_source: str, species: str, local_fasta_path: str):
         return LocalFastaAdapter(local_fasta_path)
     if transcript_source == "SeqRef":
         from adapters.seqref import SeqRefAdapter
+
         return SeqRefAdapter()
     # "NCBI", "NCBI_RefSeq", or anything unrecognised
     return NCBIRefSeqAdapter()
@@ -107,6 +121,7 @@ def _get_adapter(transcript_source: str, species: str, local_fasta_path: str):
 # ═══════════════════════════════════════════════════════════════════
 # STAGE 1 — SEQUENCE RETRIEVAL
 # ═══════════════════════════════════════════════════════════════════
+
 
 def fetch_sequences_for_genes(
     gene_symbols: list[str],
@@ -182,19 +197,19 @@ def fetch_sequences_for_genes(
             continue
 
         # Validate every sequence at the adapter boundary.
-        seqs: dict[str, str] = {}
+        validated: dict[str, str] = {}
         for r in records:
             try:
-                seqs[r.transcript_id] = validate_sequence(r.sequence, alphabet="dna")
+                validated[r.transcript_id] = validate_sequence(r.sequence, alphabet="dna")
             except InvalidSequenceError as e:
                 if on_progress:
                     on_progress(f"Warning: {gene}/{r.transcript_id} skipped: {e}")
 
-        if seqs:
-            out.sequences[gene] = seqs
+        if validated:
+            out.sequences[gene] = validated
             out.found.append(gene)
             if on_progress:
-                on_progress(f"Fetched {len(seqs)} valid transcript(s) for {gene}")
+                on_progress(f"Fetched {len(validated)} valid transcript(s) for {gene}")
         else:
             out.not_found.append(gene)
             if on_progress:
@@ -239,7 +254,8 @@ def _stage_fetch(
     if outcome.failed:
         log.warning(
             f"{len(outcome.failed)} gene(s) could not be retrieved "
-            f"(retryable, NOT confirmed absent):")
+            f"(retryable, NOT confirmed absent):"
+        )
         for gene, reason in outcome.failed.items():
             log.warning(f"  {gene}: {reason}")
 
@@ -268,6 +284,7 @@ def _stage_fetch(
 # STAGE 2 — K-MER INDEX
 # ═══════════════════════════════════════════════════════════════════
 
+
 def _stage_kmer_index(
     log: PipelineLogger,
     step: int,
@@ -287,14 +304,14 @@ def _stage_kmer_index(
             n_seqs += 1
     log.info(f"Indexed {n_seqs} transcript(s)")
     log.info(f"{kmer_index.num_kmers} unique {k}-mers")
-    log.step_end(step, success=True,
-                 summary=f"{kmer_index.num_kmers} k-mers from {n_seqs} seqs")
+    log.step_end(step, success=True, summary=f"{kmer_index.num_kmers} k-mers from {n_seqs} seqs")
     return kmer_index
 
 
 # ═══════════════════════════════════════════════════════════════════
 # STAGE 3 — BLAST SPECIFICITY QC
 # ═══════════════════════════════════════════════════════════════════
+
 
 def _stage_blast_qc(
     log: PipelineLogger,
@@ -320,8 +337,9 @@ def _stage_blast_qc(
         return
 
     if not blast_available():
-        log.warning("BLAST requested but blastn not found in PATH, so "
-                    "specificity is UNKNOWN for all probes")
+        log.warning(
+            "BLAST requested but blastn not found in PATH, so specificity is UNKNOWN for all probes"
+        )
         log.step_end(step, success=False, summary="BLAST not available")
         return
 
@@ -336,14 +354,21 @@ def _stage_blast_qc(
     if cancel_event and cancel_event.is_set():
         log.step_end(step, success=False, summary="cancelled")
         return
-    arms = [(arm, all_sequences[c.target.gene_symbol].keys()) for c in candidates for arm in (c.arm5, c.arm3)]
-    log.info(f"BLAST: {len(arms)} arms against {', '.join(kwargs['databases'] or ['refseq_mrna'])}. "
-             "This can take minutes; Cancel takes effect when BLAST finishes.")
+    arms = [
+        (arm, all_sequences[c.target.gene_symbol].keys())
+        for c in candidates
+        for arm in (c.arm5, c.arm3)
+    ]
+    log.info(
+        f"BLAST: {len(arms)} arms against {', '.join(kwargs['databases'] or ['refseq_mrna'])}. "
+        "This can take minutes; Cancel takes effect when BLAST finishes."
+    )
     checked = check_arms_specificity(arms, **kwargs)  # one blastn run per database, not per arm
     for i, cand in enumerate(candidates):
         (pass5, msgs5, hits5), (pass3, msgs3, hits3) = checked[2 * i], checked[2 * i + 1]
-        cand.qc_warnings += [f"arm 5′: {m}" for m in msgs5 if m.startswith("Off-target")] \
-            + [f"arm 3′: {m}" for m in msgs3 if m.startswith("Off-target")]
+        cand.qc_warnings += [f"arm 5′: {m}" for m in msgs5 if m.startswith("Off-target")] + [
+            f"arm 3′: {m}" for m in msgs3 if m.startswith("Off-target")
+        ]
         cand.qc_report.blast_hits_arm5 = hits5
         cand.qc_report.blast_hits_arm3 = hits3
         cand.blast_arm5_pass = pass5
@@ -371,6 +396,7 @@ def _stage_blast_qc(
 # STAGE 4 — ASSEMBLY + PROVENANCE
 # ═══════════════════════════════════════════════════════════════════
 
+
 def _stage_assemble(
     log: PipelineLogger,
     step: int,
@@ -387,7 +413,7 @@ def _stage_assemble(
     log.step_start(step, "Assembling final probes with anchors", total_steps)
 
     anchor = ANCHORS.get(anchor_name, ANCHORS["Anchor1"])
-    timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    timestamp = datetime.datetime.now(datetime.UTC).isoformat()
 
     for cand in candidates:
         if not cand.anchor_seq:
@@ -426,8 +452,7 @@ def _stage_assemble(
     log.info(f"Assembled {len(candidates)} final probes")
 
 
-def _log_gene_summary_table(log: PipelineLogger,
-                            candidates: list[ProbeCandidate]) -> None:
+def _log_gene_summary_table(log: PipelineLogger, candidates: list[ProbeCandidate]) -> None:
     """Emit the per-gene probe/QC-pass table."""
     summary: dict[str, list[int]] = {}
     for c in candidates:
@@ -438,8 +463,10 @@ def _log_gene_summary_table(log: PipelineLogger,
             summary[g][1] += 1
     if summary:
         log.blank()
-        log.table(["Gene", "Probes", "QC Pass"],
-                  [[g, str(v[0]), str(v[1])] for g, v in sorted(summary.items())])
+        log.table(
+            ["Gene", "Probes", "QC Pass"],
+            [[g, str(v[0]), str(v[1])] for g, v in sorted(summary.items())],
+        )
 
 
 def _finalize(log: PipelineLogger, result: PipelineResult) -> PipelineResult:
@@ -455,7 +482,8 @@ def _finalize(log: PipelineLogger, result: PipelineResult) -> PipelineResult:
     if result.genes_failed:
         log.warning(
             f"{len(result.genes_failed)} gene(s) failed retrieval and are "
-            f"absent from this panel. Re-run them before ordering.")
+            f"absent from this panel. Re-run them before ordering."
+        )
     result.success = True
     result.log_messages = log.messages
     result.log_file = log.log_file
@@ -465,6 +493,7 @@ def _finalize(log: PipelineLogger, result: PipelineResult) -> PipelineResult:
 # ═══════════════════════════════════════════════════════════════════
 # PROBE SELECTION
 # ═══════════════════════════════════════════════════════════════════
+
 
 def select_non_overlapping(
     candidates: list[ProbeCandidate],
@@ -489,8 +518,9 @@ def select_non_overlapping(
         return []
 
     required_spacing = arm_length * 2 + 1 + min_spacing  # +1: the junction (rN) base
-    ranked = sorted(candidates, key=lambda c: (
-        len(c.qc_errors), -(c.score.total if c.score else 0.0)))
+    ranked = sorted(
+        candidates, key=lambda c: (len(c.qc_errors), -(c.score.total if c.score else 0.0))
+    )
 
     selected: list[ProbeCandidate] = []
     for cand in ranked:
@@ -504,6 +534,7 @@ def select_non_overlapping(
 # ═══════════════════════════════════════════════════════════════════
 # ENTRY POINT — TILING PIPELINE
 # ═══════════════════════════════════════════════════════════════════
+
 
 def run_pipeline(
     gene_symbols: list[str],
@@ -560,7 +591,10 @@ def run_pipeline(
 
         # ── 1. Fetch ─────────────────────────────────────────────
         all_sequences = _stage_fetch(
-            log, result, 1, total_steps,
+            log,
+            result,
+            1,
+            total_steps,
             gene_symbols=gene_symbols,
             species=species,
             transcript_source=transcript_source,
@@ -594,12 +628,12 @@ def run_pipeline(
             result.success = False
             result.log_messages = log.messages
             return result
-        log.step_end(2, success=True,
-                     summary=f"{len(regions_by_gene)} gene(s) with regions")
+        log.step_end(2, success=True, summary=f"{len(regions_by_gene)} gene(s) with regions")
 
         # ── 3. K-mer index ───────────────────────────────────────
         kmer_index = _stage_kmer_index(
-            log, 3, total_steps, all_sequences=all_sequences, active=active)
+            log, 3, total_steps, all_sequences=all_sequences, active=active
+        )
 
         # ── 4. Design candidates ─────────────────────────────────
         log.step_start(4, "Designing probe candidates per gene", total_steps)
@@ -648,7 +682,8 @@ def run_pipeline(
                         f"arm_delta={diag['fail_arm_delta']}, "
                         f"GC={diag['fail_gc']}, HP={diag['fail_hp']}, "
                         f"Tm_range={diag['fail_tm_range']}, "
-                        f"Tm_delta={diag['fail_tm_delta']}")
+                        f"Tm_delta={diag['fail_tm_delta']}"
+                    )
 
             total_candidates += len(gene_candidates)
             result.candidates.extend(gene_candidates)
@@ -661,12 +696,12 @@ def run_pipeline(
         arm_len = active.get("arm_length_max")
         selected_all: list[ProbeCandidate] = []
         for gene in result.genes_found:
-            gene_cands = [c for c in result.candidates
-                          if c.target.gene_symbol == gene]
+            gene_cands = [c for c in result.candidates if c.target.gene_symbol == gene]
             if not gene_cands:
                 continue
             selected = select_non_overlapping(
-                gene_cands, arm_length=arm_len, min_spacing=min_spacing)
+                gene_cands, arm_length=arm_len, min_spacing=min_spacing
+            )
 
             # Cap per gene. An explicit max_probes_per_gene wins; otherwise
             # fall back to the profile's top_n_per_gene so the SOP preset (and
@@ -677,8 +712,7 @@ def run_pipeline(
             if cap and cap > 0:
                 # Keep the highest-scoring probes, then restore 5'→3' order
                 # so the exported panel reads along the transcript.
-                selected = sorted(
-                    selected, key=lambda c: -c.score.total)[:cap]
+                selected = sorted(selected, key=lambda c: -c.score.total)[:cap]
                 selected.sort(key=lambda c: c.junction_pos)
             log.gene_result(gene, len(gene_cands), len(selected))
             selected_all.extend(selected)
@@ -686,21 +720,31 @@ def run_pipeline(
         log.step_end(5, success=True, summary=f"{len(selected_all)} probes selected")
 
         # ── 6. BLAST QC ──────────────────────────────────────────
-        _stage_blast_qc(log, 6, total_steps,
-                        candidates=result.candidates, active=active,
-                        run_blast=run_blast, all_sequences=all_sequences,
-                        cancel_event=cancel_event)
+        _stage_blast_qc(
+            log,
+            6,
+            total_steps,
+            candidates=result.candidates,
+            active=active,
+            run_blast=run_blast,
+            all_sequences=all_sequences,
+            cancel_event=cancel_event,
+        )
 
         # ── 7. Assemble ──────────────────────────────────────────
-        _stage_assemble(log, 7, total_steps,
-                        candidates=result.candidates, active=active,
-                        anchor_name=anchor_name,
-                        enable_provenance=enable_provenance,
-                        transcript_source=transcript_source,
-                        genome_build=genome_build)
+        _stage_assemble(
+            log,
+            7,
+            total_steps,
+            candidates=result.candidates,
+            active=active,
+            anchor_name=anchor_name,
+            enable_provenance=enable_provenance,
+            transcript_source=transcript_source,
+            genome_build=genome_build,
+        )
         _log_gene_summary_table(log, result.candidates)
-        log.step_end(7, success=True,
-                     summary=f"{len(result.candidates)} probes assembled")
+        log.step_end(7, success=True, summary=f"{len(result.candidates)} probes assembled")
 
         return _finalize(log, result)
 
@@ -715,6 +759,7 @@ def run_pipeline(
 # ═══════════════════════════════════════════════════════════════════
 # ENTRY POINT — VARIANT-SPECIFIC PIPELINE
 # ═══════════════════════════════════════════════════════════════════
+
 
 def run_variant_pipeline(
     variants: list[VariantSpec],
@@ -760,7 +805,9 @@ def run_variant_pipeline(
         PipelineResult with allele-specific candidates.
     """
     if protocol == Protocol.T4RNL2:  # also stops panels saved before this rule from re-running
-        raise ValueError("T4RNL2 can't detect mutations: it ligates across a mismatched rN. Use KOD.")
+        raise ValueError(
+            "T4RNL2 can't detect mutations: it ligates across a mismatched rN. Use KOD."
+        )
     result = PipelineResult()
     total_steps = 5
     log = PipelineLogger(log_dir=log_dir, on_message=on_progress)
@@ -775,7 +822,10 @@ def run_variant_pipeline(
 
         # ── 1. Fetch ─────────────────────────────────────────────
         all_sequences = _stage_fetch(
-            log, result, 1, total_steps,
+            log,
+            result,
+            1,
+            total_steps,
             gene_symbols=unique_genes,
             species=species,
             transcript_source=transcript_source,
@@ -788,7 +838,8 @@ def run_variant_pipeline(
 
         # ── 2. K-mer index ───────────────────────────────────────
         kmer_index = _stage_kmer_index(
-            log, 2, total_steps, all_sequences=all_sequences, active=active)
+            log, 2, total_steps, all_sequences=all_sequences, active=active
+        )
 
         # ── 3. Design allele-specific probes ─────────────────────
         log.step_start(3, "Designing allele-specific probes per variant", total_steps)
@@ -799,8 +850,9 @@ def run_variant_pipeline(
                 break
             if v.gene not in result.genes_found:
                 if v.gene in result.genes_failed:
-                    log.warning(f"{v.hgvs}: gene retrieval FAILED "
-                                f"({result.genes_failed[v.gene]}), skipping")
+                    log.warning(
+                        f"{v.hgvs}: gene retrieval FAILED ({result.genes_failed[v.gene]}), skipping"
+                    )
                 else:
                     log.warning(f"{v.hgvs}: gene not found, skipping")
                 continue
@@ -813,8 +865,11 @@ def run_variant_pipeline(
                 mrna_pos, info_msg, ok = map_variant_to_mrna(v, mrna)
                 if ok:
                     break
-            log.info(f"{v.hgvs}: {tid}: {info_msg}" if ok else
-                     f"{v.hgvs}: no fetched transcript matches ({len(tids)} tried); last: {info_msg}")
+            log.info(
+                f"{v.hgvs}: {tid}: {info_msg}"
+                if ok
+                else f"{v.hgvs}: no fetched transcript matches ({len(tids)} tried); last: {info_msg}"
+            )
             if not ok:
                 log.warning(f"  Skipping {v.hgvs}: position mapping failed")
                 continue
@@ -846,36 +901,50 @@ def run_variant_pipeline(
                 log.detail(f"  MUT probes: {n_mut}, WT probes: {len(probes) - n_mut}")
             result.candidates.extend(probes)
 
-        log.step_end(3, success=True,
-                     summary=f"{len(result.candidates)} probes designed")
+        log.step_end(3, success=True, summary=f"{len(result.candidates)} probes designed")
 
         # ── 4. BLAST QC ──────────────────────────────────────────
-        _stage_blast_qc(log, 4, total_steps,
-                        candidates=result.candidates, active=active,
-                        run_blast=run_blast, all_sequences=all_sequences,
-                        cancel_event=cancel_event)
+        _stage_blast_qc(
+            log,
+            4,
+            total_steps,
+            candidates=result.candidates,
+            active=active,
+            run_blast=run_blast,
+            all_sequences=all_sequences,
+            cancel_event=cancel_event,
+        )
 
         # ── 5. Assemble ──────────────────────────────────────────
-        _stage_assemble(log, 5, total_steps,
-                        candidates=result.candidates, active=active,
-                        anchor_name=anchor_name,
-                        enable_provenance=enable_provenance,
-                        transcript_source=transcript_source,
-                        genome_build=genome_build)
+        _stage_assemble(
+            log,
+            5,
+            total_steps,
+            candidates=result.candidates,
+            active=active,
+            anchor_name=anchor_name,
+            enable_provenance=enable_provenance,
+            transcript_source=transcript_source,
+            genome_build=genome_build,
+        )
 
         log.blank()
         log.table(
             ["Probe", "Allele", "Arm3", "rN", "Arm5", "Tm3", "Tm5"],
-            [[c.lbar_id,
-              "WT" if c.target.variant_alt is None else "MUT",
-              c.arm3[:8] + "..." if len(c.arm3) > 11 else c.arm3,
-              c.rn_bases,
-              c.arm5[:8] + "..." if len(c.arm5) > 11 else c.arm5,
-              f"{c.arm3_tm:.1f}",
-              f"{c.arm5_tm:.1f}"] for c in result.candidates],
+            [
+                [
+                    c.lbar_id,
+                    "WT" if c.target.variant_alt is None else "MUT",
+                    c.arm3[:8] + "..." if len(c.arm3) > 11 else c.arm3,
+                    c.rn_bases,
+                    c.arm5[:8] + "..." if len(c.arm5) > 11 else c.arm5,
+                    f"{c.arm3_tm:.1f}",
+                    f"{c.arm5_tm:.1f}",
+                ]
+                for c in result.candidates
+            ],
         )
-        log.step_end(5, success=True,
-                     summary=f"{len(result.candidates)} probes assembled")
+        log.step_end(5, success=True, summary=f"{len(result.candidates)} probes assembled")
 
         return _finalize(log, result)
 

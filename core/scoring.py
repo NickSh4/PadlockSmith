@@ -3,11 +3,11 @@
 Replaces first-valid selection with weighted multi-criteria scoring.
 Each sub-score is normalized to [0, 1] and multiplied by user-editable weights.
 """
+
 from __future__ import annotations
-from data.models import (
-    ProbeCandidate, RestraintsProfile, ProbeScore, ScoringWeights, QCReport
-)
+
 from core.protocols import get_strategy
+from data.models import ProbeCandidate, ProbeScore, RestraintsProfile
 
 
 def score_tm_balance(c: ProbeCandidate, r: RestraintsProfile) -> float:
@@ -90,11 +90,11 @@ def compute_score(c: ProbeCandidate, r: RestraintsProfile) -> ProbeScore:
     s_st = score_structure(c, r)
 
     total = (
-        w.tm_balance * s_tm +
-        w.gc_content * s_gc +
-        w.junction_quality * s_jq +
-        w.specificity * s_sp +
-        w.structure * s_st
+        w.tm_balance * s_tm
+        + w.gc_content * s_gc
+        + w.junction_quality * s_jq
+        + w.specificity * s_sp
+        + w.structure * s_st
     )
 
     return ProbeScore(
@@ -116,11 +116,13 @@ def rank_candidates(
     for c in candidates:
         c.score = compute_score(c, r)
 
-    candidates.sort(key=lambda c: (
-        len(c.qc_errors),        # errors first
-        -c.score.total,          # then by composite score desc
-        abs(c.arm5_tm - c.arm3_tm),  # tiebreak by Tm balance
-    ))
+    candidates.sort(
+        key=lambda c: (
+            len(c.qc_errors),  # errors first
+            -c.score.total,  # then by composite score desc
+            abs(c.arm5_tm - c.arm3_tm),  # tiebreak by Tm balance
+        )
+    )
 
     if top_n and top_n > 0:
         return candidates[:top_n]

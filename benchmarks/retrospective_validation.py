@@ -23,6 +23,7 @@ The script will:
 4. Compute concordance metrics and arm-level sequence similarity
 5. Output results as JSON and a summary table
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,9 +31,8 @@ import csv
 import json
 import subprocess
 import sys
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
-
 
 BENCH_DIR = Path(__file__).parent
 PROJECT_DIR = BENCH_DIR.parent
@@ -42,6 +42,7 @@ RESULTS_DIR = BENCH_DIR / "results"
 @dataclass
 class ValidationResult:
     """Result of comparing one validated probe against tool output."""
+
     gene: str = ""
     protocol: str = "KOD"
     experiment: str = ""
@@ -103,21 +104,29 @@ def load_validated_probes(csv_path: Path) -> list[dict]:
     return probes
 
 
-def run_designer_for_gene(gene: str, protocol: str = "KOD",
-                          species: str = "Homo sapiens") -> list[dict]:
+def run_designer_for_gene(
+    gene: str, protocol: str = "KOD", species: str = "Homo sapiens"
+) -> list[dict]:
     """Run Padlock Designer for a single gene and return all candidates."""
     output = RESULTS_DIR / "retro_temp" / f"{gene}_{protocol}.csv"
     output.parent.mkdir(parents=True, exist_ok=True)
 
     cmd = [
-        sys.executable, str(PROJECT_DIR / "cli.py"),
+        sys.executable,
+        str(PROJECT_DIR / "cli.py"),
         "design",
-        "--genes", gene,
-        "--protocol", protocol,
-        "--species", species,
-        "--top-n", "20",  # Get more candidates for matching
-        "--output", str(output),
-        "--format", "csv",
+        "--genes",
+        gene,
+        "--protocol",
+        protocol,
+        "--species",
+        species,
+        "--top-n",
+        "20",  # Get more candidates for matching
+        "--output",
+        str(output),
+        "--format",
+        "csv",
     ]
 
     result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(PROJECT_DIR))
@@ -155,7 +164,7 @@ def validate_one(validated: dict) -> ValidationResult:
     candidates = run_designer_for_gene(gene, protocol)
 
     if not candidates:
-        print(f"    No candidates generated")
+        print("    No candidates generated")
         return vr
 
     # Rank 1 probe
@@ -165,7 +174,7 @@ def validate_one(validated: dict) -> ValidationResult:
     vr.tool_rank1_score = float(rank1.get("score_total", 0))
     vr.arm5_similarity = sequence_similarity(v_arm5, vr.tool_rank1_arm5)
     vr.arm3_similarity = sequence_similarity(v_arm3, vr.tool_rank1_arm3)
-    vr.exact_match = (v_arm5 == vr.tool_rank1_arm5 and v_arm3 == vr.tool_rank1_arm3)
+    vr.exact_match = v_arm5 == vr.tool_rank1_arm5 and v_arm3 == vr.tool_rank1_arm3
 
     # Find best matching candidate across all ranks
     best_sim = 0.0
@@ -188,7 +197,11 @@ def validate_one(validated: dict) -> ValidationResult:
         vr.best_match_score = float(best_candidate.get("score_total", 0))
         vr.best_match_similarity = round(best_sim, 4)
 
-    status = "EXACT MATCH" if vr.exact_match else f"best match at rank #{best_rank} ({best_sim:.1%} similar)"
+    status = (
+        "EXACT MATCH"
+        if vr.exact_match
+        else f"best match at rank #{best_rank} ({best_sim:.1%} similar)"
+    )
     print(f"    → {status}")
 
     return vr
@@ -220,19 +233,23 @@ def run_retrospective(validated_csv: Path, output_path: Path):
     avg_best_sim = sum(r.best_match_similarity for r in results) / max(total, 1)
 
     print(f"  Total validated probes:     {total}")
-    print(f"  Exact match (rank #1):      {exact}/{total} ({exact/max(total,1):.0%})")
-    print(f"  Match in top 5:             {top5}/{total} ({top5/max(total,1):.0%})")
-    print(f"  Match in top 10:            {top10}/{total} ({top10/max(total,1):.0%})")
+    print(f"  Exact match (rank #1):      {exact}/{total} ({exact / max(total, 1):.0%})")
+    print(f"  Match in top 5:             {top5}/{total} ({top5 / max(total, 1):.0%})")
+    print(f"  Match in top 10:            {top10}/{total} ({top10 / max(total, 1):.0%})")
     print(f"  Average best similarity:    {avg_best_sim:.1%}")
 
     # Print per-gene table
-    print(f"\n  {'Gene':<10} {'Signal':<10} {'Exact?':<8} {'Best Rank':<10} {'Similarity':<12} {'Tool Score'}")
-    print(f"  {'-'*10} {'-'*10} {'-'*8} {'-'*10} {'-'*12} {'-'*10}")
+    print(
+        f"\n  {'Gene':<10} {'Signal':<10} {'Exact?':<8} {'Best Rank':<10} {'Similarity':<12} {'Tool Score'}"
+    )
+    print(f"  {'-' * 10} {'-' * 10} {'-' * 8} {'-' * 10} {'-' * 12} {'-' * 10}")
     for r in results:
         exact_str = "YES" if r.exact_match else "no"
         rank_str = f"#{r.best_matching_rank}" if r.best_matching_rank else "N/A"
-        print(f"  {r.gene:<10} {r.signal_quality:<10} {exact_str:<8} "
-              f"{rank_str:<10} {r.best_match_similarity:<12.1%} {r.best_match_score:.3f}")
+        print(
+            f"  {r.gene:<10} {r.signal_quality:<10} {exact_str:<8} "
+            f"{rank_str:<10} {r.best_match_similarity:<12.1%} {r.best_match_score:.3f}"
+        )
 
     # Save results
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -253,29 +270,33 @@ def run_retrospective(validated_csv: Path, output_path: Path):
     # Generate manuscript sentence
     print("\n--- Suggested manuscript text ---")
     print(f"In a retrospective analysis of {total} experimentally validated probes")
-    print(f"from prior HybISS experiments, Padlock Probe Designer produced an exact")
-    print(f"sequence match for {exact}/{total} probes ({exact/max(total,1):.0%}) at rank #1.")
+    print("from prior HybISS experiments, Padlock Probe Designer produced an exact")
+    print(f"sequence match for {exact}/{total} probes ({exact / max(total, 1):.0%}) at rank #1.")
     if top5 > exact:
-        print(f"A further {top5-exact} validated probes appeared within the top 5")
-        print(f"candidates ({top5}/{total}, {top5/max(total,1):.0%} concordance).")
-    print(f"The average sequence similarity between the tool's best-matching")
+        print(f"A further {top5 - exact} validated probes appeared within the top 5")
+        print(f"candidates ({top5}/{total}, {top5 / max(total, 1):.0%} concordance).")
+    print("The average sequence similarity between the tool's best-matching")
     print(f"candidate and the experimentally validated probe was {avg_best_sim:.1%}.")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Retrospective validation")
-    parser.add_argument("--validated-probes", type=Path, required=True,
-                        help="CSV file with experimentally validated probes")
-    parser.add_argument("--output", type=Path,
-                        default=RESULTS_DIR / "retrospective.json",
-                        help="Output JSON file")
+    parser.add_argument(
+        "--validated-probes",
+        type=Path,
+        required=True,
+        help="CSV file with experimentally validated probes",
+    )
+    parser.add_argument(
+        "--output", type=Path, default=RESULTS_DIR / "retrospective.json", help="Output JSON file"
+    )
     args = parser.parse_args()
 
     if not args.validated_probes.exists():
         print(f"ERROR: {args.validated_probes} not found")
-        print(f"\nCreate a CSV with your validated probes. Format:")
-        print(f"  gene_symbol,arm5,arm3,protocol,experiment,signal_quality,notes")
-        print(f"  KRAS,AGCTGA...,TCGATC...,KOD,HybISS_brain_2025,strong,manually designed")
+        print("\nCreate a CSV with your validated probes. Format:")
+        print("  gene_symbol,arm5,arm3,protocol,experiment,signal_quality,notes")
+        print("  KRAS,AGCTGA...,TCGATC...,KOD,HybISS_brain_2025,strong,manually designed")
         sys.exit(1)
 
     run_retrospective(args.validated_probes, args.output)

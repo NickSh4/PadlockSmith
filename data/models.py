@@ -1,11 +1,12 @@
 """Data models for padlock probe designer – Phase 2."""
+
 from __future__ import annotations
-from dataclasses import dataclass, field, asdict
-from enum import Enum
-from typing import Optional
+
 import copy
 import hashlib
 import json
+from dataclasses import asdict, dataclass, field
+from enum import Enum
 
 APP_VERSION = "1.0.0"
 
@@ -14,9 +15,11 @@ APP_VERSION = "1.0.0"
 # Single source of truth for all species-specific data:
 #   genome_build, common_name, housekeeping genes for controls.
 
+
 @dataclass
 class SpeciesInfo:
     """Metadata for a supported species."""
+
     scientific_name: str
     common_name: str
     genome_build: str
@@ -137,9 +140,11 @@ class StepStatus(str, Enum):
 
 # ── Scoring ──────────────────────────────────────────────────
 
+
 @dataclass
 class ScoringWeights:
     """User-editable weights for composite probe scoring (0-1 each)."""
+
     tm_balance: float = 0.30
     gc_content: float = 0.15
     junction_quality: float = 0.25
@@ -150,7 +155,7 @@ class ScoringWeights:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ScoringWeights":
+    def from_dict(cls, d: dict) -> ScoringWeights:
         known = {f.name for f in cls.__dataclass_fields__.values()}
         return cls(**{k: v for k, v in d.items() if k in known})
 
@@ -158,6 +163,7 @@ class ScoringWeights:
 @dataclass
 class ProbeScore:
     """Composite score breakdown for a probe candidate."""
+
     tm_balance: float = 0.0
     gc_content: float = 0.0
     junction_quality: float = 0.0
@@ -169,16 +175,18 @@ class ProbeScore:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ProbeScore":
+    def from_dict(cls, d: dict) -> ProbeScore:
         known = {f.name for f in cls.__dataclass_fields__.values()}
         return cls(**{k: v for k, v in d.items() if k in known})
 
 
 # ── QC ───────────────────────────────────────────────────────
 
+
 @dataclass
 class QCResult:
     """Single QC check result."""
+
     check_name: str
     passed: bool
     message: str
@@ -188,20 +196,21 @@ class QCResult:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "QCResult":
+    def from_dict(cls, d: dict) -> QCResult:
         return cls(**d)
 
 
 @dataclass
 class QCReport:
     """Full QC report for a probe candidate."""
-    kmer_pass: Optional[bool] = None
+
+    kmer_pass: bool | None = None
     kmer_hits_arm5: int = 0
     kmer_hits_arm3: int = 0
-    blast_pass: Optional[bool] = None
+    blast_pass: bool | None = None
     blast_hits_arm5: int = 0
     blast_hits_arm3: int = 0
-    hairpin_pass: Optional[bool] = None
+    hairpin_pass: bool | None = None
     hairpin_dg: float = 0.0
     results: list[QCResult] = field(default_factory=list)
 
@@ -217,17 +226,27 @@ class QCReport:
         return d
 
     @classmethod
-    def from_dict(cls, d: dict) -> "QCReport":
+    def from_dict(cls, d: dict) -> QCReport:
         d = dict(d)
-        d["results"] = [QCResult.from_dict(r) if isinstance(r, dict) else r for r in d.get("results", [])]
-        return cls(**{k: v for k, v in d.items() if k in {f.name for f in cls.__dataclass_fields__.values()}})
+        d["results"] = [
+            QCResult.from_dict(r) if isinstance(r, dict) else r for r in d.get("results", [])
+        ]
+        return cls(
+            **{
+                k: v
+                for k, v in d.items()
+                if k in {f.name for f in cls.__dataclass_fields__.values()}
+            }
+        )
 
 
 # ── Provenance ───────────────────────────────────────────────
 
+
 @dataclass
 class ProvenanceMetadata:
     """Full audit trail for an exported probe."""
+
     app_version: str = APP_VERSION
     restraints_hash: str = ""
     restraints_profile_id: str = ""
@@ -243,16 +262,18 @@ class ProvenanceMetadata:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ProvenanceMetadata":
+    def from_dict(cls, d: dict) -> ProvenanceMetadata:
         known = {f.name for f in cls.__dataclass_fields__.values()}
         return cls(**{k: v for k, v in d.items() if k in known})
 
 
 # ── Control Probes ───────────────────────────────────────────
 
+
 @dataclass
 class ControlProbeConfig:
     """PNK control probe generation config."""
+
     enabled: bool = False
     housekeeping_genes: list[str] = field(default_factory=list)
     custom_genes: list[str] = field(default_factory=list)
@@ -276,7 +297,7 @@ class ControlProbeConfig:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ControlProbeConfig":
+    def from_dict(cls, d: dict) -> ControlProbeConfig:
         d = dict(d)
         # Backward compat: remove old HOUSEKEEPING_BY_SPECIES if present in saved data
         d.pop("HOUSEKEEPING_BY_SPECIES", None)
@@ -286,14 +307,16 @@ class ControlProbeConfig:
 
 # ── Restraints Profile (Phase 2) ─────────────────────────────
 
+
 @dataclass
 class RestraintsProfile:
     """Editable design constraint set. SOP values are defaults; user can override."""
+
     id: str = "sop_default"
     name: str = "SOP Default"
     description: str = ""
     protocol: Protocol = Protocol.KOD
-    species_scope: Optional[str] = None
+    species_scope: str | None = None
     version: int = 1
 
     # Arm geometry
@@ -319,13 +342,13 @@ class RestraintsProfile:
     # Tm window specified for one salt condition is unreachable in the other.
     # Previously these were undeclared and silently defaulted to 50 mM,
     # which made the SOP Tm/GC windows mutually unsatisfiable.
-    na_conc: float = 0.05      # molar Na+ (0.30 ~= 2xSSC)
-    mg_conc: float = 0.0       # molar Mg2+
+    na_conc: float = 0.05  # molar Na+ (0.30 ~= 2xSSC)
+    mg_conc: float = 0.0  # molar Mg2+
     oligo_conc: float = 200e-9  # molar probe concentration
-    k_conc: float = 0.0        # molar K+
-    tris_conc: float = 0.0     # molar Tris
+    k_conc: float = 0.0  # molar K+
+    tris_conc: float = 0.0  # molar Tris
     formamide_pct: float = 0.0  # % v/v, lowers Tm 0.65 C per %
-    dmso_pct: float = 0.0      # % v/v, lowers Tm 0.75 C per %
+    dmso_pct: float = 0.0  # % v/v, lowers Tm 0.75 C per %
 
     # Composition
     gc_min: float = 0.30
@@ -334,7 +357,9 @@ class RestraintsProfile:
 
     # SCRINSHOT junction dinucleotide preferences
     junction_preferred: list[str] = field(default_factory=lambda: ["AT", "TA", "GA", "AG"])
-    junction_neutral: list[str] = field(default_factory=lambda: ["TT", "CT", "CA", "TC", "AC", "CC", "TG", "AA"])
+    junction_neutral: list[str] = field(
+        default_factory=lambda: ["TT", "CT", "CA", "TC", "AC", "CC", "TG", "AA"]
+    )
     junction_nonpreferred: list[str] = field(default_factory=lambda: ["CG", "GT", "GG", "GC"])
 
     # KOD specific
@@ -378,7 +403,7 @@ class RestraintsProfile:
         canonical = json.dumps(d, sort_keys=True, default=str)
         return hashlib.sha256(canonical.encode()).hexdigest()
 
-    def diff_from(self, other: "RestraintsProfile") -> dict[str, tuple]:
+    def diff_from(self, other: RestraintsProfile) -> dict[str, tuple]:
         """Return {field: (self_val, other_val)} for all differing fields."""
         diffs = {}
         d1, d2 = self.to_dict(), other.to_dict()
@@ -398,7 +423,7 @@ class RestraintsProfile:
         return d
 
     @classmethod
-    def from_dict(cls, d: dict) -> "RestraintsProfile":
+    def from_dict(cls, d: dict) -> RestraintsProfile:
         d = dict(d)
         if "protocol" in d:
             d["protocol"] = Protocol(d["protocol"])
@@ -409,13 +434,14 @@ class RestraintsProfile:
         d = {k: v for k, v in d.items() if k in known}
         return cls(**d)
 
-    def copy(self) -> "RestraintsProfile":
+    def copy(self) -> RestraintsProfile:
         return copy.deepcopy(self)
 
 
 @dataclass
 class ActiveRestraints:
     """Resolved constraints = preset merged with user overrides."""
+
     base: RestraintsProfile
     overrides: dict = field(default_factory=dict)
 
@@ -447,10 +473,12 @@ class ActiveRestraints:
 
 # ── Fixed data ───────────────────────────────────────────────
 
+
 @dataclass
 class Anchor:
     name: str
     sequence: str
+
 
 ANCHORS = {
     "Anchor1": Anchor("Anchor1", "TGCGTCTATTTAGTGGAGCC"),
@@ -460,6 +488,7 @@ ANCHORS = {
 
 # ── Probe Target & Candidate ────────────────────────────────
 
+
 @dataclass
 class ProbeTarget:
     gene_symbol: str
@@ -467,19 +496,20 @@ class ProbeTarget:
     mrna_sequence: str
     target_start: int
     target_end: int
-    variant_pos: Optional[int] = None
-    variant_ref: Optional[str] = None
-    variant_alt: Optional[str] = None
+    variant_pos: int | None = None
+    variant_ref: str | None = None
+    variant_alt: str | None = None
     is_control: bool = False
 
     @property
     def target_seq(self) -> str:
-        return self.mrna_sequence[self.target_start:self.target_end]
+        return self.mrna_sequence[self.target_start : self.target_end]
 
 
 @dataclass
 class ProbeCandidate:
     """A designed probe candidate."""
+
     target: ProbeTarget
     arm5: str
     arm3: str
@@ -508,14 +538,14 @@ class ProbeCandidate:
     qc_report: QCReport = field(default_factory=QCReport)
 
     # Legacy QC (kept for backward compat)
-    blast_arm5_pass: Optional[bool] = None
-    blast_arm3_pass: Optional[bool] = None
-    hairpin_dg: Optional[float] = None
+    blast_arm5_pass: bool | None = None
+    blast_arm3_pass: bool | None = None
+    hairpin_dg: float | None = None
     qc_errors: list[str] = field(default_factory=list)
     qc_warnings: list[str] = field(default_factory=list)
 
     # Phase 2: Provenance
-    provenance: Optional[ProvenanceMetadata] = None
+    provenance: ProvenanceMetadata | None = None
 
     @property
     def passes_qc(self) -> bool:
@@ -528,9 +558,11 @@ class ProbeCandidate:
 
 # ── Project ──────────────────────────────────────────────────
 
+
 @dataclass
 class ProjectData:
     """Full project state, serializable."""
+
     name: str = "Untitled Project"
     species: str = "Homo sapiens"
     transcript_source: TranscriptSource = TranscriptSource.NCBI
@@ -549,13 +581,15 @@ class ProjectData:
     control_config: ControlProbeConfig = field(default_factory=ControlProbeConfig)
     genome_build: str = "GRCh38"
     autosave_path: str = ""
-    step_statuses: dict = field(default_factory=lambda: {
-        "project": StepStatus.NOT_STARTED.value,
-        "transcriptome": StepStatus.NOT_STARTED.value,
-        "protocol": StepStatus.NOT_STARTED.value,
-        "restraints": StepStatus.NOT_STARTED.value,
-        "targets": StepStatus.NOT_STARTED.value,
-        "run": StepStatus.NOT_STARTED.value,
-        "results": StepStatus.NOT_STARTED.value,
-        "export": StepStatus.NOT_STARTED.value,
-    })
+    step_statuses: dict = field(
+        default_factory=lambda: {
+            "project": StepStatus.NOT_STARTED.value,
+            "transcriptome": StepStatus.NOT_STARTED.value,
+            "protocol": StepStatus.NOT_STARTED.value,
+            "restraints": StepStatus.NOT_STARTED.value,
+            "targets": StepStatus.NOT_STARTED.value,
+            "run": StepStatus.NOT_STARTED.value,
+            "results": StepStatus.NOT_STARTED.value,
+            "export": StepStatus.NOT_STARTED.value,
+        }
+    )

@@ -1,28 +1,42 @@
 """Tests for composite scoring engine (Phase 2)."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from data.models import (
-    ProbeTarget, ProbeCandidate, Protocol, RestraintsProfile,
-    ProbeScore, QCReport, ScoringWeights
-)
 from core.scoring import (
-    score_tm_balance, score_gc_content, score_junction_quality,
-    score_specificity, score_structure, compute_score, rank_candidates
+    compute_score,
+    rank_candidates,
+    score_gc_content,
+    score_specificity,
+    score_structure,
+    score_tm_balance,
 )
+from data.models import ProbeCandidate, ProbeScore, ProbeTarget, Protocol, RestraintsProfile
 
 
-def _make_candidate(arm5_tm=65.0, arm3_tm=65.0, arm5_gc=0.50, arm3_gc=0.50,
-                    protocol=Protocol.KOD) -> ProbeCandidate:
+def _make_candidate(
+    arm5_tm=65.0, arm3_tm=65.0, arm5_gc=0.50, arm3_gc=0.50, protocol=Protocol.KOD
+) -> ProbeCandidate:
     target = ProbeTarget(
-        gene_symbol="TEST", transcript_id="NM_TEST",
-        mrna_sequence="A" * 100, target_start=0, target_end=40,
+        gene_symbol="TEST",
+        transcript_id="NM_TEST",
+        mrna_sequence="A" * 100,
+        target_start=0,
+        target_end=40,
     )
     return ProbeCandidate(
-        target=target, arm5="A" * 20, arm3="T" * 20,
-        junction_pos=20, junction_shift=0, protocol=protocol,
-        arm5_tm=arm5_tm, arm3_tm=arm3_tm,
-        arm5_gc=arm5_gc, arm3_gc=arm3_gc,
+        target=target,
+        arm5="A" * 20,
+        arm3="T" * 20,
+        junction_pos=20,
+        junction_shift=0,
+        protocol=protocol,
+        arm5_tm=arm5_tm,
+        arm3_tm=arm3_tm,
+        arm5_gc=arm5_gc,
+        arm3_gc=arm3_gc,
     )
 
 

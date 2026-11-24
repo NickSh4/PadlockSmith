@@ -1,9 +1,13 @@
 """Tests for persistent caching layer (Phase 2)."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import tempfile
 from pathlib import Path
+
 from core.cache import DiskCache, make_cache_key
 
 
@@ -55,6 +59,7 @@ def test_cache_ttl_expired():
         cache.put("key1", "value1")
         # TTL=0 means immediately expired
         import time
+
         time.sleep(0.01)
         result = cache.get("key1")
         assert result is None

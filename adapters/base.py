@@ -1,5 +1,7 @@
 """Base adapter interface for transcript retrieval."""
+
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -16,13 +18,12 @@ class TranscriptRecord:
 
 class TranscriptAdapter(ABC):
     @abstractmethod
-    def fetch_by_gene(self, gene_symbol: str, species: str = "Homo sapiens") -> list[TranscriptRecord]:
-        ...
+    def fetch_by_gene(
+        self, gene_symbol: str, species: str = "Homo sapiens"
+    ) -> list[TranscriptRecord]: ...
 
     @abstractmethod
-    def fetch_by_id(self, transcript_id: str) -> TranscriptRecord | None:
-        ...
+    def fetch_by_id(self, transcript_id: str) -> TranscriptRecord | None: ...
 
     @abstractmethod
-    def is_available(self) -> bool:
-        ...
+    def is_available(self) -> bool: ...

@@ -3,11 +3,13 @@
 Builds a k-mer index from the transcriptome and checks each arm for uniqueness.
 Acts as a fast pre-screen before expensive BLAST.
 """
+
 from __future__ import annotations
+
 from collections import defaultdict
-from typing import Optional
-from data.models import QCReport
+
 from core.sequence import reverse_complement
+from data.models import QCReport
 
 
 class KmerIndex:
@@ -30,7 +32,7 @@ class KmerIndex:
         """Add all k-mers from a sequence to the index."""
         seq = sequence.upper()
         for i in range(len(seq) - self.k + 1):
-            kmer = seq[i:i + self.k]
+            kmer = seq[i : i + self.k]
             if all(c in "ATCG" for c in kmer):
                 self._index[kmer].add(transcript_id)
         self._built = True  # the pipeline fills the index this way; without it the filter never ran
@@ -49,7 +51,7 @@ class KmerIndex:
         seq = sequence.upper()
         results = []
         for i in range(len(seq) - self.k + 1):
-            kmer = seq[i:i + self.k]
+            kmer = seq[i : i + self.k]
             if kmer in self._index:
                 results.append((kmer, len(self._index[kmer])))
         return results
@@ -59,7 +61,7 @@ class KmerIndex:
         seq = sequence.upper()
         off_target = 0
         for i in range(len(seq) - self.k + 1):
-            kmer = seq[i:i + self.k]
+            kmer = seq[i : i + self.k]
             if kmer in self._index:
                 others = self._index[kmer] - {self_transcript_id}
                 if others:
@@ -76,7 +78,7 @@ def kmer_prefilter(
     arm5: str,
     arm3: str,
     transcript_id: str,
-    index: Optional[KmerIndex],
+    index: KmerIndex | None,
     max_hits: int = 3,
 ) -> tuple[bool, int, int]:
     """Run k-mer prefilter on both arms.
@@ -99,7 +101,7 @@ def update_qc_report_kmer(
     arm5: str,
     arm3: str,
     transcript_id: str,
-    index: Optional[KmerIndex],
+    index: KmerIndex | None,
     max_hits: int = 3,
 ) -> QCReport:
     """Update QCReport with k-mer results."""

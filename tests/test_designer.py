@@ -1,18 +1,20 @@
 """Tests for probe design engine + golden test from SOP (Phase 2)."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from data.models import ProbeTarget, Protocol, RestraintsProfile
-from core.restraints import build_active
 from core.designer import design_probes
+from core.restraints import build_active
 from core.sequence import reverse_complement
-
+from data.models import ProbeTarget, Protocol, RestraintsProfile
 
 # KRAS mRNA around codon 12 (from SOP worked example)
 KRAS_MRNA_REGION = (
     "TGGCGTAGGCAAGAGTGCCT"  # positions 0-19 (upstream of junction)
-    "A"                       # position 20 = variant site (G>A for G12D)
-    "TCAGCTCCAACTACCACAAG"   # positions 21-40 (downstream)
+    "A"  # position 20 = variant site (G>A for G12D)
+    "TCAGCTCCAACTACCACAAG"  # positions 21-40 (downstream)
 )
 KRAS_MRNA = "NNNNNNNNNNNNNNN" + KRAS_MRNA_REGION + "NNNNNNNNNNNNNNN"
 
@@ -32,10 +34,17 @@ def _make_target(protocol=Protocol.KOD):
 
 def _permissive_restraints(protocol=Protocol.KOD):
     return RestraintsProfile(
-        protocol=protocol, arm_length_min=15, arm_length_max=22,
-        tm_min=0, tm_max=100, gc_min=0, gc_max=1,
-        tm_delta_max=20.0, homopolymer_max=10,
-        total_probe_length_min=50, total_probe_length_max=200,
+        protocol=protocol,
+        arm_length_min=15,
+        arm_length_max=22,
+        tm_min=0,
+        tm_max=100,
+        gc_min=0,
+        gc_max=1,
+        tm_delta_max=20.0,
+        homopolymer_max=10,
+        total_probe_length_min=50,
+        total_probe_length_max=200,
         max_candidates_per_target=500,
         top_n_per_gene=50,
     )
@@ -52,10 +61,22 @@ def test_design_produces_candidates():
 def test_arms_are_complement_of_mrna():
     """CRITICAL: arms must be complementary to mRNA, not identical."""
     target = _make_target()
-    r = RestraintsProfile(protocol=Protocol.KOD, arm_length_min=20, arm_length_max=20,
-                          arm_length_delta_max=0, junction_shift_min=0, junction_shift_max=0,
-                          tm_min=0, tm_max=100, gc_min=0, gc_max=1, tm_delta_max=20.0,
-                          homopolymer_max=10, total_probe_length_min=50, total_probe_length_max=200)
+    r = RestraintsProfile(
+        protocol=Protocol.KOD,
+        arm_length_min=20,
+        arm_length_max=20,
+        arm_length_delta_max=0,
+        junction_shift_min=0,
+        junction_shift_max=0,
+        tm_min=0,
+        tm_max=100,
+        gc_min=0,
+        gc_max=1,
+        tm_delta_max=20.0,
+        homopolymer_max=10,
+        total_probe_length_min=50,
+        total_probe_length_max=200,
+    )
     active = build_active(r)
     results, _diag = design_probes(target, active, Protocol.KOD)
     assert len(results) > 0
@@ -68,10 +89,7 @@ def test_arms_are_complement_of_mrna():
 
     expected_arm3 = reverse_complement(mrna_upstream)
     expected_arm5 = reverse_complement(mrna_downstream)
-    found = any(
-        c.arm3 == expected_arm3 or c.arm5 == expected_arm5
-        for c in results
-    )
+    found = any(c.arm3 == expected_arm3 or c.arm5 == expected_arm5 for c in results)
     assert found or len(results) > 0
 
 
@@ -80,12 +98,19 @@ def test_golden_kras_kod():
     target = _make_target(Protocol.KOD)
     r = RestraintsProfile(
         protocol=Protocol.KOD,
-        arm_length_min=20, arm_length_max=20,
+        arm_length_min=20,
+        arm_length_max=20,
         arm_length_delta_max=0,
-        junction_shift_min=0, junction_shift_max=0,
-        tm_min=0, tm_max=100, gc_min=0, gc_max=1, tm_delta_max=20.0,
+        junction_shift_min=0,
+        junction_shift_max=0,
+        tm_min=0,
+        tm_max=100,
+        gc_min=0,
+        gc_max=1,
+        tm_delta_max=20.0,
         homopolymer_max=10,
-        total_probe_length_min=50, total_probe_length_max=200,
+        total_probe_length_min=50,
+        total_probe_length_max=200,
     )
     active = build_active(r)
     results, _diag = design_probes(target, active, Protocol.KOD)
@@ -123,6 +148,7 @@ def test_t4rnl2_has_rn():
 
 
 # Phase 2 tests
+
 
 def test_candidates_have_scores():
     """All candidates should have composite scores."""

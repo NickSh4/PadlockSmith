@@ -1,8 +1,11 @@
 """Tests for Tm calculation."""
-import sys, os
+
+import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from core.tm import calc_tm, basic_tm
+from core.tm import basic_tm, calc_tm
 
 
 def test_tm_short_oligo():
@@ -42,8 +45,10 @@ def test_basic_tm():
 
 def test_arm_tm_uses_profile_buffer():
     from dataclasses import replace
+
     from core.tm import arm_tm
     from data.models import RestraintsProfile
+
     seq = "ATCGATCGATCGATCGATCG"
     r = RestraintsProfile(formamide_pct=10.0)
     assert abs(arm_tm(seq, replace(r, formamide_pct=0)) - arm_tm(seq, r) - 6.5) <= 0.1

@@ -5,20 +5,31 @@ Launch via app.py:
     python app.py --native     PyWebView desktop window
     python app.py --light      light theme (dark is the default)
 """
+
 from __future__ import annotations
+
 from nicegui import ui
 
 from data import project_store as store
 
+from . import (
+    page_anchors,
+    page_barcodes,
+    page_new,
+    page_presets,
+    page_project,
+    page_projects,
+    page_qc,
+)
 from .palette import build_global_css
-from . import (page_projects, page_new, page_project, page_presets, page_anchors,
-               page_barcodes, page_qc)
 
 
 def register_routes(theme_mode: str = "dark") -> None:
     def head():
         ui.add_head_html(build_global_css())
-        ui.add_head_html(f"<script>document.documentElement.setAttribute('data-theme', '{theme_mode}');</script>")
+        ui.add_head_html(
+            f"<script>document.documentElement.setAttribute('data-theme', '{theme_mode}');</script>"
+        )
 
     @ui.page("/")
     def projects():
@@ -43,10 +54,15 @@ def register_routes(theme_mode: str = "dark") -> None:
         def page():
             head()
             module.render()
+
         return page
 
-    for path, module in [("/presets", page_presets), ("/anchors", page_anchors),
-                         ("/barcodes", page_barcodes), ("/qc", page_qc)]:
+    for path, module in [
+        ("/presets", page_presets),
+        ("/anchors", page_anchors),
+        ("/barcodes", page_barcodes),
+        ("/qc", page_qc),
+    ]:
         ui.page(path)(simple(module))
 
 

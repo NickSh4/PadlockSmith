@@ -1,4 +1,5 @@
 """Sequence utilities: complement, RC, GC, homopolymer checks."""
+
 from __future__ import annotations
 
 COMPLEMENT = str.maketrans("ATCGatcgUu", "TAGCtagcAa")
@@ -58,8 +59,7 @@ def dna_to_rna_notation(seq: str, num_rna_bases: int) -> str:
 
 def mRNA_base_to_rN(mrna_base: str) -> str:
     """Return complement rN for mRNA base (for discriminatory nucleotide)."""
-    comp = {"A": "rU", "U": "rA", "G": "rC", "C": "rG",
-            "T": "rA"}  # T treated as U in mRNA context
+    comp = {"A": "rU", "U": "rA", "G": "rC", "C": "rG", "T": "rA"}  # T treated as U in mRNA context
     return comp.get(mrna_base.upper(), "rN")
 
 

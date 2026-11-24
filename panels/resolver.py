@@ -13,18 +13,20 @@ Workflow
 Transcript resolution uses the same transcript-fetching infrastructure
 as the rest of the app (adapters.transcript_fetcher).
 """
+
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Optional, Callable
 
 from data.models import ProbeTarget
-from panels.registry import PanelSpec, MutationTarget
+from panels.registry import PanelSpec
 
 
 @dataclass
 class ResolutionResult:
     """Outcome of resolving a PanelSpec into ProbeTargets."""
+
     detection_targets: list[ProbeTarget] = field(default_factory=list)
     mutation_targets: list[ProbeTarget] = field(default_factory=list)
     failed_genes: list[str] = field(default_factory=list)
@@ -55,7 +57,7 @@ class ResolutionResult:
 
 # Type alias for the transcript-fetching callback.
 # Signature: (gene_symbol, species) -> (transcript_id, mrna_sequence) or None
-TranscriptFetcher = Callable[[str, str], Optional[tuple[str, str]]]
+TranscriptFetcher = Callable[[str, str], tuple[str, str] | None]
 
 
 class PanelResolver:
@@ -99,9 +101,7 @@ class PanelResolver:
                 fetched = self._fetch(gene, self._species)
                 if fetched is None:
                     result.failed_genes.append(gene)
-                    result.warnings.append(
-                        f"No transcript found for {gene}"
-                    )
+                    result.warnings.append(f"No transcript found for {gene}")
                     continue
 
                 tid, mrna = fetched
@@ -130,12 +130,8 @@ class PanelResolver:
                 gene = mt.gene
                 fetched = self._fetch(gene, self._species)
                 if fetched is None:
-                    result.failed_mutations.append(
-                        f"{gene}:{mt.variant_ref}>{mt.variant_alt}"
-                    )
-                    result.warnings.append(
-                        f"No transcript found for mutation gene {gene}"
-                    )
+                    result.failed_mutations.append(f"{gene}:{mt.variant_ref}>{mt.variant_alt}")
+                    result.warnings.append(f"No transcript found for mutation gene {gene}")
                     continue
 
                 tid, mrna = fetched
@@ -170,9 +166,7 @@ class PanelResolver:
                 result.mutation_targets.append(target)
 
             except Exception as e:
-                result.failed_mutations.append(
-                    f"{mt.gene}:{mt.variant_ref}>{mt.variant_alt}"
-                )
+                result.failed_mutations.append(f"{mt.gene}:{mt.variant_ref}>{mt.variant_alt}")
                 result.warnings.append(f"{mt.gene} mutation: {e}")
 
         return result

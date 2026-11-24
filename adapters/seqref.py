@@ -5,7 +5,9 @@ results — which the pipeline would report as "gene not found" — every
 uncached lookup raises ``AdapterUnavailable`` so the user is told the
 source isn't wired up instead of concluding their genes don't exist.
 """
+
 from __future__ import annotations
+
 import json
 import logging
 from dataclasses import asdict
@@ -32,20 +34,19 @@ class SeqRefAdapter(TranscriptAdapter):
         self.base_url = self.config.get("base_url", "")
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    def fetch_by_gene(self, gene_symbol: str,
-                      species: str = "Homo sapiens") -> list[TranscriptRecord]:
+    def fetch_by_gene(
+        self, gene_symbol: str, species: str = "Homo sapiens"
+    ) -> list[TranscriptRecord]:
         cached = self._check_cache(f"gene_{gene_symbol}_{species}")
         if cached:
             return cached
-        raise AdapterUnavailable(_NOT_IMPLEMENTED, source=_SOURCE,
-                                 identifier=gene_symbol)
+        raise AdapterUnavailable(_NOT_IMPLEMENTED, source=_SOURCE, identifier=gene_symbol)
 
     def fetch_by_id(self, transcript_id: str) -> TranscriptRecord | None:
         cached = self._check_cache(f"id_{transcript_id}")
         if cached:
             return cached[0]
-        raise AdapterUnavailable(_NOT_IMPLEMENTED, source=_SOURCE,
-                                 identifier=transcript_id)
+        raise AdapterUnavailable(_NOT_IMPLEMENTED, source=_SOURCE, identifier=transcript_id)
 
     def is_available(self) -> bool:
         return bool(self.base_url)

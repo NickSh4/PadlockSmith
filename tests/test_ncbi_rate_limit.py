@@ -7,6 +7,7 @@ read the same timestamp and all of them concluded they could fire now.
 
 No test here touches the internet.
 """
+
 import importlib
 import os
 import sys
@@ -71,8 +72,7 @@ def test_throttle_holds_the_rate_across_threads():
                     stamps.append(time.monotonic())
 
         threads = [
-            threading.Thread(target=worker, args=(total // n_threads,))
-            for _ in range(n_threads)
+            threading.Thread(target=worker, args=(total // n_threads,)) for _ in range(n_threads)
         ]
         for t in threads:
             t.start()

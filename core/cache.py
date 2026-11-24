@@ -3,13 +3,15 @@
 Caches: transcript sequences, BLAST results, k-mer indices.
 Storage: JSON files in .cache/ directory, keyed by content hash.
 """
+
 from __future__ import annotations
-import json
+
 import hashlib
+import json
 import threading
 import time
 from pathlib import Path
-from typing import Optional, Any
+from typing import Any
 
 CACHE_DIR = Path(__file__).parent.parent / ".cache"
 
@@ -28,7 +30,7 @@ class DiskCache:
         h = hashlib.sha256(key.encode()).hexdigest()[:32]
         return self.base_dir / f"{h}.json"
 
-    def get(self, key: str) -> Optional[Any]:
+    def get(self, key: str) -> Any | None:
         """Get cached value, or None if expired/missing."""
         with self._lock:
             path = self._key_to_path(key)
@@ -75,9 +77,9 @@ class DiskCache:
 
 
 # Singleton caches for common use
-_transcript_cache: Optional[DiskCache] = None
-_blast_cache: Optional[DiskCache] = None
-_kmer_cache: Optional[DiskCache] = None
+_transcript_cache: DiskCache | None = None
+_blast_cache: DiskCache | None = None
+_kmer_cache: DiskCache | None = None
 
 
 def get_transcript_cache() -> DiskCache:

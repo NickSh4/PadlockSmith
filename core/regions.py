@@ -4,10 +4,11 @@ This module identifies contiguous mRNA regions that are shared across multiple
 transcript isoforms of a gene. For multi-isoform genes, ensures probes target
 consensus regions rather than isoform-specific sequences.
 """
+
 from __future__ import annotations
-from dataclasses import dataclass, field
-from typing import Optional
+
 import difflib
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -22,6 +23,7 @@ class DesignableRegion:
         end: End position (exclusive)
         is_consensus: True if this region is shared across multiple isoforms
     """
+
     gene_symbol: str
     transcript_ids: list[str] = field(default_factory=list)
     sequence: str = ""
@@ -36,8 +38,7 @@ class DesignableRegion:
 
 
 def find_consensus_regions(
-    sequences: dict[str, str],
-    min_length: int = 40
+    sequences: dict[str, str], min_length: int = 40
 ) -> list[tuple[int, int, str]]:
     """Find regions shared across all provided transcript sequences.
 
@@ -63,7 +64,6 @@ def find_consensus_regions(
     if not sequences:
         return []
 
-    ids = list(sequences.keys())
     seqs = list(sequences.values())
 
     if len(seqs) == 1:
@@ -107,7 +107,7 @@ def find_consensus_regions(
 
     # Handle region that extends to end of sequence
     if start is not None and len(ref_seq) - start >= min_length:
-        regions.append((start, len(ref_seq), ref_seq[start:len(ref_seq)]))
+        regions.append((start, len(ref_seq), ref_seq[start : len(ref_seq)]))
 
     return regions
 
@@ -144,13 +144,15 @@ def build_designable_regions(
     # Wrap as DesignableRegion objects
     regions = []
     for start, end, seq in consensus:
-        regions.append(DesignableRegion(
-            gene_symbol=gene_symbol,
-            transcript_ids=ids,
-            sequence=seq,
-            start=start,
-            end=end,
-            is_consensus=is_multi,
-        ))
+        regions.append(
+            DesignableRegion(
+                gene_symbol=gene_symbol,
+                transcript_ids=ids,
+                sequence=seq,
+                start=start,
+                end=end,
+                is_consensus=is_multi,
+            )
+        )
 
     return regions

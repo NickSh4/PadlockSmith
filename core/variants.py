@@ -5,21 +5,23 @@ For KOD protocol, the variant base sits at the junction gap (rN position).
 T4RNL2 cannot discriminate alleles (it ligates across a mismatch); variant design uses KOD.
 For SCRINSHOT, the variant is at the arm terminal base.
 """
+
 from __future__ import annotations
+
 import re
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass
 
 
 @dataclass
 class VariantSpec:
     """A single nucleotide variant specification."""
+
     gene: str
-    cds_pos: int              # 1-based CDS position (c. number)
-    ref_base: str             # Reference base on coding DNA strand
-    alt_base: str             # Alternate base on coding DNA strand
+    cds_pos: int  # 1-based CDS position (c. number)
+    ref_base: str  # Reference base on coding DNA strand
+    alt_base: str  # Alternate base on coding DNA strand
     protein_change: str = ""  # e.g. "p.G12D" (informational)
-    codon: int = 0            # Codon number (informational)
+    codon: int = 0  # Codon number (informational)
     generate_wt: bool = True  # Also generate wildtype probe
 
     @property
@@ -80,7 +82,7 @@ _SIMPLE_PATTERN = re.compile(
 )
 
 
-def parse_hgvs_line(line: str) -> Optional[VariantSpec]:
+def parse_hgvs_line(line: str) -> VariantSpec | None:
     """Parse a single HGVS-style line into a VariantSpec.
 
     Accepts formats:
@@ -136,7 +138,8 @@ def parse_hgvs_batch(text: str) -> tuple[list[VariantSpec], list[str]]:
 
 # ── CDS → mRNA position mapping ──────────────────────────────────
 
-def find_cds_start_with_context(mrna_seq: str, gene: str = "") -> tuple[Optional[int], str]:
+
+def find_cds_start_with_context(mrna_seq: str, gene: str = "") -> tuple[int | None, str]:
     """Find CDS start with additional context/confidence info.
 
     Returns (cds_start_index, method_description).
@@ -147,12 +150,12 @@ def find_cds_start_with_context(mrna_seq: str, gene: str = "") -> tuple[Optional
     # shortcut: guesses from sequence alone; use the transcript's annotated CDS when available.
     best_pos, best_codons = None, -1
     for i in range(len(seq) - 2):
-        if seq[i:i + 3] != "ATG":
+        if seq[i : i + 3] != "ATG":
             continue
         codons = 0
         for j in range(i, len(seq) - 2, 3):
             codons += 1
-            if seq[j:j + 3] in ("TAA", "TAG", "TGA"):
+            if seq[j : j + 3] in ("TAA", "TAG", "TGA"):
                 break
         if codons > best_codons:
             best_pos, best_codons = i, codons
@@ -193,10 +196,14 @@ def map_variant_to_mrna(
     mrna_pos = cds_pos_to_mrna_pos(variant.cds_pos, cds_start)
 
     if mrna_pos < 0 or mrna_pos >= len(mrna_seq):
-        return -1, (
-            f"CDS position c.{variant.cds_pos} maps to mRNA pos {mrna_pos}, "
-            f"outside sequence length {len(mrna_seq)}"
-        ), False
+        return (
+            -1,
+            (
+                f"CDS position c.{variant.cds_pos} maps to mRNA pos {mrna_pos}, "
+                f"outside sequence length {len(mrna_seq)}"
+            ),
+            False,
+        )
 
     # Verify the reference base matches
     actual_base = mrna_seq[mrna_pos].upper()
@@ -204,15 +211,23 @@ def map_variant_to_mrna(
 
     # CDS uses coding strand (same as mRNA for protein-coding genes)
     if actual_base != expected_base:
-        return mrna_pos, (
-            f"WARNING: mRNA base at pos {mrna_pos} is '{actual_base}', "
-            f"expected '{expected_base}' from c.{variant.cds_pos}{variant.ref_base}>{variant.alt_base}. "
-            f"CDS start detected at {cds_start} ({method}). "
-            f"Verify transcript or CDS annotation."
-        ), False
+        return (
+            mrna_pos,
+            (
+                f"WARNING: mRNA base at pos {mrna_pos} is '{actual_base}', "
+                f"expected '{expected_base}' from c.{variant.cds_pos}{variant.ref_base}>{variant.alt_base}. "
+                f"CDS start detected at {cds_start} ({method}). "
+                f"Verify transcript or CDS annotation."
+            ),
+            False,
+        )
 
-    return mrna_pos, (
-        f"c.{variant.cds_pos} → mRNA pos {mrna_pos} "
-        f"(CDS start at {cds_start}, {method}). "
-        f"Ref base verified: {actual_base}"
-    ), True
+    return (
+        mrna_pos,
+        (
+            f"c.{variant.cds_pos} → mRNA pos {mrna_pos} "
+            f"(CDS start at {cds_start}, {method}). "
+            f"Ref base verified: {actual_base}"
+        ),
+        True,
+    )

@@ -8,12 +8,14 @@ Produces formatted log output with:
 
 Inspired by oligo-designer-toolsuite pipeline logging style.
 """
+
 from __future__ import annotations
+
+import datetime
 import logging
 import time
-import datetime
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 # ── Box-drawing characters ──────────────────────────────────
 
@@ -21,15 +23,15 @@ BOX_TL = "\u250c"  # ┌
 BOX_TR = "\u2510"  # ┐
 BOX_BL = "\u2514"  # └
 BOX_BR = "\u2518"  # ┘
-BOX_H  = "\u2500"  # ─
-BOX_V  = "\u2502"  # │
+BOX_H = "\u2500"  # ─
+BOX_V = "\u2502"  # │
 BOX_LT = "\u251c"  # ├
 BOX_RT = "\u2524"  # ┤
-CHECK  = "\u2713"  # ✓
-CROSS  = "\u2717"  # ✗
-WARN   = "\u26a0"  # ⚠
-DOT    = "\u2022"  # •
-ARROW  = "\u2192"  # →
+CHECK = "\u2713"  # ✓
+CROSS = "\u2717"  # ✗
+WARN = "\u26a0"  # ⚠
+DOT = "\u2022"  # •
+ARROW = "\u2192"  # →
 
 
 class PipelineLogger:
@@ -77,9 +79,9 @@ class PipelineLogger:
             self._log_file = log_path / f"pipeline_{ts}.log"
             fh = logging.FileHandler(self._log_file, encoding="utf-8")
             fh.setLevel(log_level)
-            fh.setFormatter(logging.Formatter(
-                "%(asctime)s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
-            ))
+            fh.setFormatter(
+                logging.Formatter("%(asctime)s | %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+            )
             self._logger.addHandler(fh)
 
     @property
@@ -112,32 +114,37 @@ class PipelineLogger:
 
         self._emit("")
         self._emit(f"{BOX_TL}{BOX_H * w}{BOX_TR}")
-        self._emit(f"{BOX_V}  {'PADLOCK PROBE DESIGNER v3':^{w-2}}{BOX_V}")
+        self._emit(f"{BOX_V}  {'PADLOCK PROBE DESIGNER v3':^{w - 2}}{BOX_V}")
         self._emit(f"{BOX_LT}{BOX_H * w}{BOX_RT}")
-        self._emit(f"{BOX_V}  Protocol:  {protocol:<{w-14}}{BOX_V}")
-        self._emit(f"{BOX_V}  Species:   {species:<{w-14}}{BOX_V}")
-        self._emit(f"{BOX_V}  Genes:     {str(n_genes):<{w-14}}{BOX_V}")
-        self._emit(f"{BOX_V}  Started:   {now:<{w-14}}{BOX_V}")
+        self._emit(f"{BOX_V}  Protocol:  {protocol:<{w - 14}}{BOX_V}")
+        self._emit(f"{BOX_V}  Species:   {species:<{w - 14}}{BOX_V}")
+        self._emit(f"{BOX_V}  Genes:     {str(n_genes):<{w - 14}}{BOX_V}")
+        self._emit(f"{BOX_V}  Started:   {now:<{w - 14}}{BOX_V}")
         self._emit(f"{BOX_BL}{BOX_H * w}{BOX_BR}")
         self._emit("")
 
-    def pipeline_end(self, n_probes: int, n_genes_found: int,
-                     n_genes_not_found: int, n_genes_no_consensus: int,
-                     n_qc_pass: int):
+    def pipeline_end(
+        self,
+        n_probes: int,
+        n_genes_found: int,
+        n_genes_not_found: int,
+        n_genes_no_consensus: int,
+        n_qc_pass: int,
+    ):
         """Log pipeline summary table."""
         elapsed = time.time() - self._pipeline_start_time
         w = 62
 
         self._emit("")
         self._emit(f"{BOX_TL}{BOX_H * w}{BOX_TR}")
-        self._emit(f"{BOX_V}  {'PIPELINE COMPLETE':^{w-2}}{BOX_V}")
+        self._emit(f"{BOX_V}  {'PIPELINE COMPLETE':^{w - 2}}{BOX_V}")
         self._emit(f"{BOX_LT}{BOX_H * w}{BOX_RT}")
-        self._emit(f"{BOX_V}  Genes found:          {n_genes_found:<{w-26}}{BOX_V}")
-        self._emit(f"{BOX_V}  Genes not found:      {n_genes_not_found:<{w-26}}{BOX_V}")
-        self._emit(f"{BOX_V}  Genes no consensus:   {n_genes_no_consensus:<{w-26}}{BOX_V}")
-        self._emit(f"{BOX_V}  Total probes:         {n_probes:<{w-26}}{BOX_V}")
-        self._emit(f"{BOX_V}  QC passing:           {n_qc_pass:<{w-26}}{BOX_V}")
-        self._emit(f"{BOX_V}  Elapsed:              {_fmt_time(elapsed):<{w-26}}{BOX_V}")
+        self._emit(f"{BOX_V}  Genes found:          {n_genes_found:<{w - 26}}{BOX_V}")
+        self._emit(f"{BOX_V}  Genes not found:      {n_genes_not_found:<{w - 26}}{BOX_V}")
+        self._emit(f"{BOX_V}  Genes no consensus:   {n_genes_no_consensus:<{w - 26}}{BOX_V}")
+        self._emit(f"{BOX_V}  Total probes:         {n_probes:<{w - 26}}{BOX_V}")
+        self._emit(f"{BOX_V}  QC passing:           {n_qc_pass:<{w - 26}}{BOX_V}")
+        self._emit(f"{BOX_V}  Elapsed:              {_fmt_time(elapsed):<{w - 26}}{BOX_V}")
         self._emit(f"{BOX_BL}{BOX_H * w}{BOX_BR}")
 
         if self._log_file:
@@ -209,9 +216,7 @@ class PipelineLogger:
         self._emit(hdr)
         self._emit(sep)
         for row in rows:
-            line = "  " + "  ".join(
-                str(cell).ljust(widths[i]) for i, cell in enumerate(row)
-            )
+            line = "  " + "  ".join(str(cell).ljust(widths[i]) for i, cell in enumerate(row))
             self._emit(line)
 
     def blank(self):

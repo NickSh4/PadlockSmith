@@ -1,5 +1,7 @@
 """Shared layout: sidebar (Workspace / Library) + page column, and small UI helpers."""
+
 from __future__ import annotations
+
 import datetime
 from contextlib import contextmanager
 from html import escape
@@ -10,8 +12,15 @@ from data.models import APP_VERSION
 
 LAB = "Nilsson lab"
 NAV = [
-    ("Workspace", [("/", "folder_copy", "Projects"), ("/new", "biotech", "New design"),
-                   ("/barcodes", "qr_code_2", "Barcodes"), ("/qc", "verified", "Probe QC")]),
+    (
+        "Workspace",
+        [
+            ("/", "folder_copy", "Projects"),
+            ("/new", "biotech", "New design"),
+            ("/barcodes", "qr_code_2", "Barcodes"),
+            ("/qc", "verified", "Probe QC"),
+        ],
+    ),
     ("Library", [("/presets", "tune", "Presets"), ("/anchors", "anchor", "Anchors")]),
 ]
 
@@ -21,15 +30,19 @@ def page_shell(active: str):
     """Sidebar navigation; yields inside the main column."""
     with ui.row().classes("w-full no-wrap").style("gap: 0; min-height: 100vh"):
         with ui.column().classes("pl-side"):
-            ui.html(f'<div class="pl-brand"><div class="pl-logo">P</div><div>'
-                    f'<div class="pl-brand-name">Padlock</div><div class="pl-brand-lab">{LAB}</div></div></div>')
+            ui.html(
+                f'<div class="pl-brand"><div class="pl-logo">P</div><div>'
+                f'<div class="pl-brand-name">Padlock</div><div class="pl-brand-lab">{LAB}</div></div></div>'
+            )
             with ui.element("div").classes("pl-nav w-full"):
                 for section, items in NAV:
                     ui.html(f'<div class="pl-nav-section">{section}</div>')
                     for href, icon, text in items:
                         cls = "active" if href == active else ""
-                        ui.html(f'<a href="{href}" class="{cls}">'
-                                f'<i class="material-icons" aria-hidden="true">{icon}</i>{text}</a>')
+                        ui.html(
+                            f'<a href="{href}" class="{cls}">'
+                            f'<i class="material-icons" aria-hidden="true">{icon}</i>{text}</a>'
+                        )
             ui.element("div").style("flex: 1")
             ui.html(f'<div class="pl-version">v{APP_VERSION}</div>')
         with ui.column().classes("pl-main"):
@@ -47,18 +60,32 @@ def label(text: str) -> None:
 
 
 def primary(text: str, on_click=None, icon: str | None = None):
-    return ui.button(text, on_click=on_click, icon=icon, color=None).props("flat no-caps dense") \
+    return (
+        ui.button(text, on_click=on_click, icon=icon, color=None)
+        .props("flat no-caps dense")
         .classes("pl-primary q-px-md")
+    )
 
 
 def secondary(text: str, on_click=None, icon: str | None = None):
-    return ui.button(text, on_click=on_click, icon=icon, color=None).props("flat no-caps dense") \
+    return (
+        ui.button(text, on_click=on_click, icon=icon, color=None)
+        .props("flat no-caps dense")
         .classes("pl-secondary q-px-md")
+    )
 
 
-BADGE = {"Draft": "", "Designed": "blue", "Barcoded": "purple", "Robot-ready": "green",
-         "Needs retry": "amber", "Archived": "",
-         "designed": "", "locked": "blue", "removed": "red"}
+BADGE = {
+    "Draft": "",
+    "Designed": "blue",
+    "Barcoded": "purple",
+    "Robot-ready": "green",
+    "Needs retry": "amber",
+    "Archived": "",
+    "designed": "",
+    "locked": "blue",
+    "removed": "red",
+}
 
 
 def badge(text: str) -> str:

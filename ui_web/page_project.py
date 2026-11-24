@@ -1,40 +1,52 @@
 """An opened project: breadcrumb, header with actions, summary cards, and tabs
 Probes · Genes · Barcodes · Files · History · Settings."""
+
 from __future__ import annotations
+
 import datetime
 from html import escape
 
 from nicegui import run, ui
 
-from core.restraints import SafetyError, build_active, load_all_presets
 from core import expression
-from qc import blast
 from core.genotyping import species_label
+from core.restraints import SafetyError, build_active, load_all_presets
 from core.variants import parse_hgvs_batch
 from data import project_store as store
 from data.models import SPECIES_REGISTRY
 from export import plates
 from export.idt_export import parse_barcodes
+from qc import blast
 
-from .layout import page_shell, label, primary, secondary, badge, ago
-from .worker import runner, preset_id
+from .layout import ago, badge, label, page_shell, primary, secondary
+from .worker import preset_id, runner
 
-PANEL_NAME = {"expression": "Expression panel", "mutation": "Mutation panel",
-              "genotyping": "Genotyping panel"}
+PANEL_NAME = {
+    "expression": "Expression panel",
+    "mutation": "Mutation panel",
+    "genotyping": "Genotyping panel",
+}
 TABS = ["probes", "genes", "barcodes", "files", "history", "settings"]
 PARAMS = [  # (field, label, kind)
-    ("arm_length_min", "Arm min (nt)", int), ("arm_length_max", "Arm max (nt)", int),
-    ("tm_min", "Tm min (°C)", float), ("tm_max", "Tm max (°C)", float), ("tm_delta_max", "ΔTm max", float),
-    ("gc_min", "GC min", float), ("gc_max", "GC max", float),
-    ("homopolymer_max", "Homopolymer max", int), ("top_n_per_gene", "Probes per gene", int),
+    ("arm_length_min", "Arm min (nt)", int),
+    ("arm_length_max", "Arm max (nt)", int),
+    ("tm_min", "Tm min (°C)", float),
+    ("tm_max", "Tm max (°C)", float),
+    ("tm_delta_max", "ΔTm max", float),
+    ("gc_min", "GC min", float),
+    ("gc_max", "GC max", float),
+    ("homopolymer_max", "Homopolymer max", int),
+    ("top_n_per_gene", "Probes per gene", int),
 ]
 
 
 def _buffer(p) -> str:
-    parts = [f"{p.na_conc * 1000:g} mM Na⁺" if p.na_conc else "",
-             f"{p.mg_conc * 1000:g} mM Mg²⁺" if p.mg_conc else "",
-             f"{p.formamide_pct:g}% FA" if p.formamide_pct else "",
-             f"{p.dmso_pct:g}% DMSO" if p.dmso_pct else ""]
+    parts = [
+        f"{p.na_conc * 1000:g} mM Na⁺" if p.na_conc else "",
+        f"{p.mg_conc * 1000:g} mM Mg²⁺" if p.mg_conc else "",
+        f"{p.formamide_pct:g}% FA" if p.formamide_pct else "",
+        f"{p.dmso_pct:g}% DMSO" if p.dmso_pct else "",
+    ]
     return ", ".join(x for x in parts if x)
 
 
@@ -48,47 +60,78 @@ def render(slug: str, tab: str = ""):
             with ui.column().style("gap: 2px; min-width: 0"):
                 with ui.row().classes("items-center no-wrap").style("gap: 8px"):
                     ui.html(f'<span class="pl-h1">{escape(meta["name"])}</span>')
-                    ui.button(icon="edit", on_click=lambda: _rename_dialog(slug), color=None) \
-                        .props("flat dense round size=xs").style("color: var(--pl-text-3)")
+                    ui.button(icon="edit", on_click=lambda: _rename_dialog(slug), color=None).props(
+                        "flat dense round size=xs"
+                    ).style("color: var(--pl-text-3)")
                     ui.html(badge(store.status(meta, probes)))
                 build = getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "")
-                species = (f'{meta["species"]} vs {meta["species_b"]}' if meta.get("species_b")
-                           else meta["species"])
+                species = (
+                    f"{meta['species']} vs {meta['species_b']}"
+                    if meta.get("species_b")
+                    else meta["species"]
+                )
                 bits = [" + ".join(dict.fromkeys(meta["panels"].values())), species, build]
                 for panel, proto in meta["panels"].items():
                     pre = presets[preset_id(proto)]
-                    bits.append(f'{pre.id} <span class="mono t-muted">#{pre.compute_hash()[:6]}</span> · '
-                                f'{_buffer(pre)}')
+                    bits.append(
+                        f'{pre.id} <span class="mono t-muted">#{pre.compute_hash()[:6]}</span> · '
+                        f"{_buffer(pre)}"
+                    )
                 ui.html('<div class="pl-sub">' + " · ".join(b for b in bits if b) + "</div>")
             ui.element("div").style("flex: 1")
             with ui.row().classes("no-wrap").style("gap: 6px; flex-shrink: 0"):
                 secondary("Re-run", icon="refresh", on_click=lambda: _rerun(slug))
-                primary("Export", icon="download", on_click=lambda: ui.navigate.to(f"/project/{slug}?tab=files"))
-                with ui.button(icon="more_horiz", color=None).props("flat dense size=sm").classes("pl-icon"):
+                primary(
+                    "Export",
+                    icon="download",
+                    on_click=lambda: ui.navigate.to(f"/project/{slug}?tab=files"),
+                )
+                with (
+                    ui.button(icon="more_horiz", color=None)
+                    .props("flat dense size=sm")
+                    .classes("pl-icon")
+                ):
                     with ui.menu().props("auto-close"):
                         ui.menu_item("Rename", on_click=lambda: _rename_dialog(slug))
-                        ui.menu_item("Duplicate", on_click=lambda: ui.navigate.to(f"/project/{store.duplicate(slug)}"))
-                        ui.menu_item("Unarchive" if meta.get("archived") else "Archive",
-                                     on_click=lambda: (store.set_archived(slug, not meta.get("archived")),
-                                                       ui.navigate.to("/")))
+                        ui.menu_item(
+                            "Duplicate",
+                            on_click=lambda: ui.navigate.to(f"/project/{store.duplicate(slug)}"),
+                        )
+                        ui.menu_item(
+                            "Unarchive" if meta.get("archived") else "Archive",
+                            on_click=lambda: (
+                                store.set_archived(slug, not meta.get("archived")),
+                                ui.navigate.to("/"),
+                            ),
+                        )
 
         n_retry = len(meta["genes_failed"])
         blast = {True: "Pass", False: "Off-targets", None: "Not run"}
         blast_states = {p["probe"].qc_report.blast_pass for p in live}
-        blast_text = "Not run" if blast_states <= {None} else (
-            "Off-targets" if False in blast_states else blast[True])
+        blast_text = (
+            "Not run"
+            if blast_states <= {None}
+            else ("Off-targets" if False in blast_states else blast[True])
+        )
         barcoded = sum("N" not in p["probe"].lbar_seq.upper() for p in live)
         n_genes = len(meta["genes"]) + len(meta["variants"]) + len(meta.get("genotyping_genes", []))
-        ui.html('<div class="pl-cards">'
-                f'<div><span>Genes</span><b>{n_genes - n_retry}'
-                + (f' <small>+{n_retry} retry</small>' if n_retry else "") + '</b></div>'
-                f'<div><span>Probes</span><b>{len(live)}</b></div>'
-                f'<div><span>QC pass</span><b>{sum(p["probe"].passes_qc for p in live)}</b></div>'
-                f'<div><span>BLAST</span><b>{blast_text}</b></div>'
-                f'<div><span>Barcoded</span><b>{barcoded} / {len(live)}</b></div></div>').classes("w-full")
+        ui.html(
+            '<div class="pl-cards">'
+            f"<div><span>Genes</span><b>{n_genes - n_retry}"
+            + (f" <small>+{n_retry} retry</small>" if n_retry else "")
+            + "</b></div>"
+            f"<div><span>Probes</span><b>{len(live)}</b></div>"
+            f"<div><span>QC pass</span><b>{sum(p['probe'].passes_qc for p in live)}</b></div>"
+            f"<div><span>BLAST</span><b>{blast_text}</b></div>"
+            f"<div><span>Barcoded</span><b>{barcoded} / {len(live)}</b></div></div>"
+        ).classes("w-full")
 
         tab = tab if tab in TABS else ("probes" if probes else "settings")
-        with ui.tabs(value=tab).props("dense align=left no-caps inline-label").classes("w-full") as tabs:
+        with (
+            ui.tabs(value=tab)
+            .props("dense align=left no-caps inline-label")
+            .classes("w-full") as tabs
+        ):
             for t in TABS:
                 ui.tab(t, label=t.capitalize())
         with ui.tab_panels(tabs, value=tab).classes("w-full"):
@@ -113,15 +156,28 @@ def order_banner(slug: str) -> None:
     """'Changed since the order' banner; refreshed after an export."""
     meta = store.load_meta(slug)
     diff = store.order_diff(slug) if meta["ordered_revision"] is not None else {}
-    counts = ", ".join(f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k))
+    counts = ", ".join(
+        f"{len(diff[k])} {k}" for k in ("changed", "added", "removed") if diff.get(k)
+    )
     # no snapshot (ordered before diffs existed): fall back to the revision check
-    if meta["ordered_revision"] is not None and meta["revision"] > meta["ordered_revision"] \
-            and (counts or not diff):
-        ordered = next((h["time"] for h in reversed(store.history(slug)) if h["action"] == "exported"
-                        and ("_idt" in h["detail"] or "_plate" in h["detail"])), "")
-        ui.html(f'<div class="pl-banner">⚠ Changed since the IDT order'
-                f'{" of " + ordered[:10] if ordered else ""} (revision {meta["ordered_revision"]} → '
-                f'{meta["revision"]}){": " + counts if counts else ""}. Re-export before re-ordering.</div>')
+    if (
+        meta["ordered_revision"] is not None
+        and meta["revision"] > meta["ordered_revision"]
+        and (counts or not diff)
+    ):
+        ordered = next(
+            (
+                h["time"]
+                for h in reversed(store.history(slug))
+                if h["action"] == "exported" and ("_idt" in h["detail"] or "_plate" in h["detail"])
+            ),
+            "",
+        )
+        ui.html(
+            f'<div class="pl-banner">⚠ Changed since the IDT order'
+            f"{' of ' + ordered[:10] if ordered else ''} (revision {meta['ordered_revision']} → "
+            f"{meta['revision']}){': ' + counts if counts else ''}. Re-export before re-ordering.</div>"
+        )
         if counts:
             with ui.expansion("Probes changed since the order").classes("w-full pl-sub"):
                 for i, fields in diff["changed"].items():
@@ -146,12 +202,17 @@ def _rerun(slug: str) -> None:
 def _rename_dialog(slug: str) -> None:
     with ui.dialog() as dlg, ui.card().style("min-width: 340px"):
         ui.label("Rename panel").style("font-weight: 500")
-        name = ui.input(value=store.load_meta(slug)["name"]).props("outlined dense autofocus").classes("w-full")
+        name = (
+            ui.input(value=store.load_meta(slug)["name"])
+            .props("outlined dense autofocus")
+            .classes("w-full")
+        )
 
         def save():
             if (name.value or "").strip():
                 store.rename(slug, name.value.strip())
                 _reload(slug, "")
+
         with ui.row().classes("w-full justify-end"):
             secondary("Cancel", on_click=dlg.close)
             primary("Rename", on_click=save)
@@ -159,6 +220,7 @@ def _rename_dialog(slug: str) -> None:
 
 
 # ── Probes ───────────────────────────────────────────────────
+
 
 def _qc(c) -> str:
     if c.qc_errors:
@@ -170,46 +232,93 @@ def _qc(c) -> str:
 
 def _probes_tab(slug: str, probes: list[dict]) -> None:
     if not probes:
-        ui.label("No probes yet. Add genes or mutations under Settings and run the design.").classes("pl-sub")
+        ui.label(
+            "No probes yet. Add genes or mutations under Settings and run the design."
+        ).classes("pl-sub")
         return
-    cols = [{"name": n, "label": l, "field": n, "align": a} for n, l, a in [
-        ("name", "Probe", "left"), ("pos", "Pos", "right"), ("arms", "Arm 3′ · arm 5′", "left"),
-        ("rn", "rN", "left"), ("tm", "Tm", "right"), ("dtm", "ΔTm", "right"), ("qc", "QC", "left"),
-        ("blast", "BLAST", "left"), ("lbar", "LbarID", "left"), ("state", "State", "left")]]
+    cols = [
+        {"name": n, "label": l, "field": n, "align": a}
+        for n, l, a in [
+            ("name", "Probe", "left"),
+            ("pos", "Pos", "right"),
+            ("arms", "Arm 3′ · arm 5′", "left"),
+            ("rn", "rN", "left"),
+            ("tm", "Tm", "right"),
+            ("dtm", "ΔTm", "right"),
+            ("qc", "QC", "left"),
+            ("blast", "BLAST", "left"),
+            ("lbar", "LbarID", "left"),
+            ("state", "State", "left"),
+        ]
+    ]
     rows, counter, last = [], {}, None
     for p in probes:
         c = p["probe"]
         key = (p["panel"], c.target.gene_symbol, c.target.transcript_id)
         if key != last:
-            n = sum(1 for q in probes if (q["panel"], q["probe"].target.gene_symbol,
-                                          q["probe"].target.transcript_id) == key)
-            what = (f"{n // 2} site{'s' if n // 2 != 1 else ''} · genotyping panel"
-                    if p["panel"] == "genotyping" else f"{n} probe{'s' if n != 1 else ''}"
-                    + (" · mutation panel" if p["panel"] == "mutation" else ""))
-            rows.append({"id": f"group:{len(rows)}",
-                         "group": f"{c.target.gene_symbol} · {c.target.transcript_id} · {what}"})
+            n = sum(
+                1
+                for q in probes
+                if (q["panel"], q["probe"].target.gene_symbol, q["probe"].target.transcript_id)
+                == key
+            )
+            what = (
+                f"{n // 2} site{'s' if n // 2 != 1 else ''} · genotyping panel"
+                if p["panel"] == "genotyping"
+                else f"{n} probe{'s' if n != 1 else ''}"
+                + (" · mutation panel" if p["panel"] == "mutation" else "")
+            )
+            rows.append(
+                {
+                    "id": f"group:{len(rows)}",
+                    "group": f"{c.target.gene_symbol} · {c.target.transcript_id} · {what}",
+                }
+            )
             last = key
         counter[c.target.gene_symbol] = counter.get(c.target.gene_symbol, 0) + 1
         lbar = "not set" if "N" in c.lbar_seq.upper() else (c.lbar_seq[:8] + "…")
-        state_icon = {"locked": "🔒 Locked", "removed": "Removed", "designed": "Designed"}[p["state"]]
-        rows.append({"id": p["id"], "state_raw": p["state"],
-                     "name": c.lbar_id if p["panel"] == "mutation"
-                     else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}" if p["panel"] == "genotyping"
-                     else f"{c.target.gene_symbol}-{counter[c.target.gene_symbol]:02d}",
-                     "pos": c.junction_pos, "arms": f"{c.arm3[:10]}… · {c.arm5[:10]}…",
-                     "rn": c.rn_bases or "none", "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
-                     "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}", "qc": _qc(c), "lbar": lbar,
-                     "blast": {None: "not run", True: "pass"}.get(c.qc_report.blast_pass,
-                              f"{c.qc_report.blast_hits_arm3 + c.qc_report.blast_hits_arm5} off-target"),
-                     "state": state_icon, "issues": "; ".join(c.qc_errors + c.qc_warnings),
-                     "idt": c.idt_notation, "errors": c.qc_errors, "warnings": c.qc_warnings})
+        state_icon = {"locked": "🔒 Locked", "removed": "Removed", "designed": "Designed"}[
+            p["state"]
+        ]
+        rows.append(
+            {
+                "id": p["id"],
+                "state_raw": p["state"],
+                "name": c.lbar_id
+                if p["panel"] == "mutation"
+                else f"{c.target.gene_symbol}-{c.junction_pos} · {c.lbar_id}"
+                if p["panel"] == "genotyping"
+                else f"{c.target.gene_symbol}-{counter[c.target.gene_symbol]:02d}",
+                "pos": c.junction_pos,
+                "arms": f"{c.arm3[:10]}… · {c.arm5[:10]}…",
+                "rn": c.rn_bases or "none",
+                "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
+                "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}",
+                "qc": _qc(c),
+                "lbar": lbar,
+                "blast": {None: "not run", True: "pass"}.get(
+                    c.qc_report.blast_pass,
+                    f"{c.qc_report.blast_hits_arm3 + c.qc_report.blast_hits_arm5} off-target",
+                ),
+                "state": state_icon,
+                "issues": "; ".join(c.qc_errors + c.qc_warnings),
+                "idt": c.idt_notation,
+                "errors": c.qc_errors,
+                "warnings": c.qc_warnings,
+            }
+        )
 
     with ui.row().classes("items-center").style("gap: 6px; margin-bottom: 6px"):
         acts = {name: secondary(name) for name in ("Lock", "Unlock", "Remove", "Restore")}
         ui.label("Locked probes survive re-runs. Removed ones stay listed.").classes("pl-meta")
-    table = ui.table(columns=cols, rows=rows, row_key="id", selection="multiple", pagination=0) \
-        .props("flat dense hide-bottom").classes("w-full")
-    table.add_slot("body", r'''
+    table = (
+        ui.table(columns=cols, rows=rows, row_key="id", selection="multiple", pagination=0)
+        .props("flat dense hide-bottom")
+        .classes("w-full")
+    )
+    table.add_slot(
+        "body",
+        r"""
         <q-tr v-if="props.row.group" class="pl-group">
           <q-td colspan="100%">{{ props.row.group }}</q-td>
         </q-tr>
@@ -237,7 +346,8 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
             <div v-for="w in props.row.warnings" :key="w" class="t-2">⚠ {{ w }}</div>
             <div v-if="!props.row.errors.length && !props.row.warnings.length" class="t-2">No QC issues.</div>
           </q-td>
-        </q-tr>''')
+        </q-tr>""",
+    )
 
     def act(new_state: str):
         ids = [r["id"] for r in table.selected if not r["id"].startswith("group:")]
@@ -246,11 +356,18 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
             return
         store.set_state(slug, ids, new_state)
         _reload(slug, "probes")
-    for name, state in (("Lock", "locked"), ("Unlock", "designed"), ("Remove", "removed"), ("Restore", "designed")):
+
+    for name, state in (
+        ("Lock", "locked"),
+        ("Unlock", "designed"),
+        ("Remove", "removed"),
+        ("Restore", "designed"),
+    ):
         acts[name].on_click(lambda _e, s=state: act(s))
 
 
 # ── Genes ────────────────────────────────────────────────────
+
 
 def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
     counts: dict[str, int] = {}
@@ -259,8 +376,13 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
         g = p["probe"].target.gene_symbol
         counts[g] = counts.get(g, 0) + 1
         tids.setdefault(g, set()).add(p["probe"].target.transcript_id)
-    genes = list(dict.fromkeys(meta["genes"] + [v.split()[0] for v in meta["variants"]]
-                               + meta.get("genotyping_genes", [])))
+    genes = list(
+        dict.fromkeys(
+            meta["genes"]
+            + [v.split()[0] for v in meta["variants"]]
+            + meta.get("genotyping_genes", [])
+        )
+    )
     notes = meta.get("gene_notes", {})
     if not genes:
         ui.label("No genes yet. Add them under Settings.").classes("pl-sub")
@@ -268,46 +390,92 @@ def _genes_tab(slug: str, meta: dict, live: list[dict]) -> None:
     expr = meta.get("expression") or {}
     levels = expr.get("genes", {})
     with ui.row().classes("items-center").style("gap: 8px; margin-bottom: 8px"):
-        secondary("Show expression", icon="bar_chart", on_click=lambda: _expression_dialog(slug, genes, expr))
-        ui.label(f'{expr["source"]} · tissue: {expr["tissue"]} · human values, matched by gene symbol'
-                 if expr else "Expression levels from the Human Protein Atlas (human data).").classes("pl-meta")
+        secondary(
+            "Show expression",
+            icon="bar_chart",
+            on_click=lambda: _expression_dialog(slug, genes, expr),
+        )
+        ui.label(
+            f"{expr['source']} · tissue: {expr['tissue']} · human values, matched by gene symbol"
+            if expr
+            else "Expression levels from the Human Protein Atlas (human data)."
+        ).classes("pl-meta")
     rows = []
     for g in genes:
         lv = levels.get(g, {})
         flag = lv.get("flag", "")
-        level = ("no data" if lv.get("ntpm") is None else f'{lv["ntpm"]:,.0f}') if lv else ""
-        level_html = level + (f' <span class="pl-badge {"amber" if flag == "very high" else ""}">{flag}</span>'
-                              if flag else "")
+        level = ("no data" if lv.get("ntpm") is None else f"{lv['ntpm']:,.0f}") if lv else ""
+        level_html = level + (
+            f' <span class="pl-badge {"amber" if flag == "very high" else ""}">{flag}</span>'
+            if flag
+            else ""
+        )
         cells = ", ".join(f"{c} {v:,.0f}" for c, v in lv.get("top_cells", []))
         if g in meta["genes_failed"]:
             st, note = badge("Needs retry"), meta["genes_failed"][g]
         elif g in meta["genes_not_found"]:
-            st, note = '<span class="pl-badge red">Not found</span>', notes.get(g, "No transcript in the source")
+            st, note = (
+                '<span class="pl-badge red">Not found</span>',
+                notes.get(g, "No transcript in the source"),
+            )
         elif counts.get(g):
             st, note = '<span class="pl-badge green">Designed</span>', notes.get(g, "")
         else:
-            st, note = ('<span class="pl-badge">No probes</span>',
-                        notes.get(g, "Not run yet, or no site passed the rules"))
-        rows.append({"gene": g, "tx": ", ".join(sorted(tids.get(g, []))), "probes": counts.get(g, 0),
-                     "status": st, "note": note, "level": level_html, "cells": cells})
+            st, note = (
+                '<span class="pl-badge">No probes</span>',
+                notes.get(g, "Not run yet, or no site passed the rules"),
+            )
+        rows.append(
+            {
+                "gene": g,
+                "tx": ", ".join(sorted(tids.get(g, []))),
+                "probes": counts.get(g, 0),
+                "status": st,
+                "note": note,
+                "level": level_html,
+                "cells": cells,
+            }
+        )
     cols = [("gene", "Gene"), ("tx", "Transcript"), ("probes", "Probes"), ("status", "Status")]
     if expr:
-        cols += [("level", f'nTPM in {expr["tissue"]}'), ("cells", "Top cell types (nCPM)")]
-    table = ui.table(columns=[{"name": n, "label": l, "field": n, "align": "left"} for n, l in cols + [("note", "Note")]],
-                     rows=rows, row_key="gene", pagination=0).props("flat dense hide-bottom").classes("w-full")
-    table.add_slot("body-cell-status", '<q-td :props="props"><span v-html="props.value"></span></q-td>')
-    table.add_slot("body-cell-level", '<q-td :props="props" class="mono"><span v-html="props.value"></span></q-td>')
+        cols += [("level", f"nTPM in {expr['tissue']}"), ("cells", "Top cell types (nCPM)")]
+    table = (
+        ui.table(
+            columns=[
+                {"name": n, "label": l, "field": n, "align": "left"}
+                for n, l in cols + [("note", "Note")]
+            ],
+            rows=rows,
+            row_key="gene",
+            pagination=0,
+        )
+        .props("flat dense hide-bottom")
+        .classes("w-full")
+    )
+    table.add_slot(
+        "body-cell-status", '<q-td :props="props"><span v-html="props.value"></span></q-td>'
+    )
+    table.add_slot(
+        "body-cell-level",
+        '<q-td :props="props" class="mono"><span v-html="props.value"></span></q-td>',
+    )
     table.add_slot("body-cell-cells", '<q-td :props="props" class="t-2">{{ props.value }}</q-td>')
     if meta["genes_failed"]:
-        primary("Retry failed genes", icon="refresh", on_click=lambda: _rerun(slug)).style("margin-top: 10px")
+        primary("Retry failed genes", icon="refresh", on_click=lambda: _rerun(slug)).style(
+            "margin-top: 10px"
+        )
 
 
 def _expression_dialog(slug: str, genes: list[str], expr: dict) -> None:
     """Pick a tissue; store an HPA expression snapshot (with its source) on the project."""
     with ui.dialog() as dlg, ui.card().style("min-width: 380px"):
         ui.label("Expression levels").style("font-weight: 500")
-        hint = ui.label("Loading Human Protein Atlas tables (first time: download ~20 MB)…").classes("pl-meta")
-        tissue = ui.select([], label="Tissue", with_input=True).props("outlined dense").classes("w-full")
+        hint = ui.label(
+            "Loading Human Protein Atlas tables (first time: download ~20 MB)…"
+        ).classes("pl-meta")
+        tissue = (
+            ui.select([], label="Tissue", with_input=True).props("outlined dense").classes("w-full")
+        )
         tissue.set_visibility(False)
         with ui.row().classes("w-full justify-end"):
             secondary("Cancel", on_click=dlg.close)
@@ -320,12 +488,17 @@ def _expression_dialog(slug: str, genes: list[str], expr: dict) -> None:
         except Exception as e:  # noqa: BLE001 — e.g. offline on first use
             hint.set_text(f"Couldn't load HPA tables: {e}")
             return
-        tissue.set_options(options, value=expr.get("tissue") or next(
-            (t for t in ("cerebral cortex", "brain") if t in options), options[0]))
+        tissue.set_options(
+            options,
+            value=expr.get("tissue")
+            or next((t for t in ("cerebral cortex", "brain") if t in options), options[0]),
+        )
         tissue.set_visibility(True)
-        hint.set_text("nTPM per tissue (bulk RNA) and the top cell types (nCPM, single-cell). "
-                      f"Flags: low < {expression.LOW_NTPM:g}, very high ≥ {expression.HIGH_NTPM:g} nTPM "
-                      "(crowding risk; consider fewer probes).")
+        hint.set_text(
+            "nTPM per tissue (bulk RNA) and the top cell types (nCPM, single-cell). "
+            f"Flags: low < {expression.LOW_NTPM:g}, very high ≥ {expression.HIGH_NTPM:g} nTPM "
+            "(crowding risk; consider fewer probes)."
+        )
         go.set_enabled(True)
 
     async def show():
@@ -343,11 +516,16 @@ def _expression_dialog(slug: str, genes: list[str], expr: dict) -> None:
 
 # ── Barcodes ─────────────────────────────────────────────────
 
+
 def _barcodes_tab(slug: str, meta: dict) -> None:
     variants, _ = parse_hgvs_batch("\n".join(meta["variants"]))
     expected = {
         "expression": meta["genes"],
-        "mutation": [n for v in variants for n in [v.probe_name_mut] + ([v.probe_name_wt] if meta["generate_wt"] else [])],
+        "mutation": [
+            n
+            for v in variants
+            for n in [v.probe_name_mut] + ([v.probe_name_wt] if meta["generate_wt"] else [])
+        ],
         "genotyping": [species_label(meta["species"]), species_label(meta.get("species_b", ""))],
     }
     boxes = {}
@@ -357,13 +535,25 @@ def _barcodes_tab(slug: str, meta: dict) -> None:
                 keys = expected[panel]
                 missing = [k for k in keys if k not in meta["barcodes"]]
                 label(f"{PANEL_NAME[panel]} · name,barcode")
-                boxes[panel] = ui.textarea(
-                    value="\n".join(f"{k},{meta['barcodes'][k]}" for k in keys if k in meta["barcodes"]),
-                    placeholder="\n".join(f"{k},ACGT…" for k in keys[:3]) or "name,ACGTACGTACGTACGTACGT") \
-                    .props("outlined dense").classes("w-full mono")
-                ui.label(f"{len(keys) - len(missing)} / {len(keys)} assigned"
-                         + (f" · missing: {', '.join(missing[:6])}" + (" …" if len(missing) > 6 else "")
-                            if missing else "")).classes("pl-meta")
+                boxes[panel] = (
+                    ui.textarea(
+                        value="\n".join(
+                            f"{k},{meta['barcodes'][k]}" for k in keys if k in meta["barcodes"]
+                        ),
+                        placeholder="\n".join(f"{k},ACGT…" for k in keys[:3])
+                        or "name,ACGTACGTACGTACGTACGT",
+                    )
+                    .props("outlined dense")
+                    .classes("w-full mono")
+                )
+                ui.label(
+                    f"{len(keys) - len(missing)} / {len(keys)} assigned"
+                    + (
+                        f" · missing: {', '.join(missing[:6])}" + (" …" if len(missing) > 6 else "")
+                        if missing
+                        else ""
+                    )
+                ).classes("pl-meta")
 
     def save():
         try:
@@ -384,16 +574,21 @@ def _barcodes_tab(slug: str, meta: dict) -> None:
         n = store.apply_barcodes(slug)
         ui.notify(f"Barcodes saved · {n} probes updated")
         _reload(slug, "barcodes")
+
     primary("Save barcodes", on_click=save).style("margin-top: 12px")
-    ui.label("The SciLifeLab L-probe barcode tool isn't connected yet; paste assigned barcodes here.") \
-        .classes("pl-meta").style("margin-top: 6px")
+    ui.label(
+        "The SciLifeLab L-probe barcode tool isn't connected yet; paste assigned barcodes here."
+    ).classes("pl-meta").style("margin-top: 6px")
 
 
 # ── Files ────────────────────────────────────────────────────
 
+
 def _files_tab(slug: str) -> None:
     with ui.row().classes("items-center").style("gap: 12px"):
-        fmt = ui.radio({k: v[0] for k, v in store.EXPORT_FORMATS.items()}, value="idt").props("dense inline")
+        fmt = ui.radio({k: v[0] for k, v in store.EXPORT_FORMATS.items()}, value="idt").props(
+            "dense inline"
+        )
         passing = ui.checkbox("QC passing only", value=True).props("dense")
         export_btn = primary("Export", icon="download")
     _order_settings(slug).bind_visibility_from(fmt, "value", value="plate")
@@ -403,6 +598,7 @@ def _files_tab(slug: str) -> None:
         status.set_text("\n".join(store.export_project(slug, fmt.value, passing.value)))
         files.refresh()
         order_banner.refresh()
+
     export_btn.on_click(run_export)
 
     label("Files")
@@ -415,10 +611,17 @@ def _files_tab(slug: str) -> None:
         for p in paths:
             with ui.row().classes("items-center no-wrap").style("gap: 10px"):
                 ui.label(p.name).classes("mono")
-                ui.label(ago(datetime.datetime.fromtimestamp(p.stat().st_mtime)
-                             .isoformat(timespec="seconds"))).classes("pl-meta")
-                ui.button("Download", on_click=lambda _e, p=p: ui.download(p)) \
-                    .props("flat dense no-caps size=sm").style("color: var(--pl-link)")
+                ui.label(
+                    ago(
+                        datetime.datetime.fromtimestamp(p.stat().st_mtime).isoformat(
+                            timespec="seconds"
+                        )
+                    )
+                ).classes("pl-meta")
+                ui.button("Download", on_click=lambda _e, p=p: ui.download(p)).props(
+                    "flat dense no-caps size=sm"
+                ).style("color: var(--pl-link)")
+
     files()
 
 
@@ -432,32 +635,59 @@ def _order_settings(slug: str):
         store.save_meta(slug, m)
 
     with ui.row().classes("items-end").style("gap: 10px; margin-top: 8px") as box:
-        ui.select({96: "96-well", 384: "384-well"}, value=cfg["plate_size"], label="Plate",
-                  on_change=lambda e: save("plate_size", e.value)).props("outlined dense").style("width: 110px")
-        ui.select(list(plates.SCALES), value=cfg["scale"], label="IDT scale",
-                  on_change=lambda e: save("scale", e.value)).props("outlined dense").style("width: 260px")
-        ui.select(sorted({p for _, ps in plates.SCALES.values() for p in ps}), value=cfg["purification"],
-                  label="Purification", on_change=lambda e: save("purification", e.value)) \
-            .props("outlined dense").style("width: 230px")
-        for key, title in [("stock_um", "Stock µM"), ("per_probe_um", "Per probe in pool µM"),
-                           ("pool_ul", "Pool µL"), ("per_dna_base", "Price / DNA base"),
-                           ("per_rna_base", "Price / RNA base"), ("per_phos", "5′-Phos fee")]:
-            ui.number(title, value=cfg[key], min=0, format="%g",
-                      on_change=lambda e, k=key: save(k, float(e.value or 0))) \
-                .props("outlined dense").style("width: 130px")
-        ui.input("Currency", value=cfg["currency"], on_change=lambda e: save("currency", e.value)) \
-            .props("outlined dense").style("width: 80px")
+        ui.select(
+            {96: "96-well", 384: "384-well"},
+            value=cfg["plate_size"],
+            label="Plate",
+            on_change=lambda e: save("plate_size", e.value),
+        ).props("outlined dense").style("width: 110px")
+        ui.select(
+            list(plates.SCALES),
+            value=cfg["scale"],
+            label="IDT scale",
+            on_change=lambda e: save("scale", e.value),
+        ).props("outlined dense").style("width: 260px")
+        ui.select(
+            sorted({p for _, ps in plates.SCALES.values() for p in ps}),
+            value=cfg["purification"],
+            label="Purification",
+            on_change=lambda e: save("purification", e.value),
+        ).props("outlined dense").style("width: 230px")
+        for key, title in [
+            ("stock_um", "Stock µM"),
+            ("per_probe_um", "Per probe in pool µM"),
+            ("pool_ul", "Pool µL"),
+            ("per_dna_base", "Price / DNA base"),
+            ("per_rna_base", "Price / RNA base"),
+            ("per_phos", "5′-Phos fee"),
+        ]:
+            ui.number(
+                title,
+                value=cfg[key],
+                min=0,
+                format="%g",
+                on_change=lambda e, k=key: save(k, float(e.value or 0)),
+            ).props("outlined dense").style("width: 130px")
+        ui.input(
+            "Currency", value=cfg["currency"], on_change=lambda e: save("currency", e.value)
+        ).props("outlined dense").style("width: 80px")
     return box
 
 
 # ── History ──────────────────────────────────────────────────
 
+
 def _history_tab(slug: str) -> None:
     rows = list(reversed(store.history(slug)))
-    ui.table(columns=[{"name": n, "label": l, "field": n, "align": "left"} for n, l in
-                      [("time", "Time"), ("action", "Action"), ("detail", "Detail")]],
-             rows=[{**r, "time": r["time"].replace("T", " "), "key": i} for i, r in enumerate(rows)],
-             row_key="key", pagination=0).props("flat dense hide-bottom").classes("w-full")
+    ui.table(
+        columns=[
+            {"name": n, "label": l, "field": n, "align": "left"}
+            for n, l in [("time", "Time"), ("action", "Action"), ("detail", "Detail")]
+        ],
+        rows=[{**r, "time": r["time"].replace("T", " "), "key": i} for i, r in enumerate(rows)],
+        row_key="key",
+        pagination=0,
+    ).props("flat dense hide-bottom").classes("w-full")
 
 
 def _markers_dialog(slug: str, box) -> None:
@@ -465,10 +695,19 @@ def _markers_dialog(slug: str, box) -> None:
     with ui.dialog() as dlg, ui.card().style("min-width: 560px; max-width: 720px"):
         ui.label("Add markers from cell types").style("font-weight: 500")
         hint = ui.label("Loading Human Protein Atlas cell types…").classes("pl-meta")
-        search = ui.input(placeholder="Search all cell types").props("outlined dense clearable").classes("w-full")
+        search = (
+            ui.input(placeholder="Search all cell types")
+            .props("outlined dense clearable")
+            .classes("w-full")
+        )
         search.set_visibility(False)
-        tiles = ui.element("div").classes("w-full") \
-            .style("display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px")
+        tiles = (
+            ui.element("div")
+            .classes("w-full")
+            .style(
+                "display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px"
+            )
+        )
         types_box = ui.row().classes("w-full").style("gap: 4px")
         picked_box = ui.row().classes("w-full").style("gap: 4px")
         listing = ui.column().classes("w-full").style("gap: 0; max-height: 300px; overflow: auto")
@@ -487,8 +726,10 @@ def _markers_dialog(slug: str, box) -> None:
             return
         state["groups"] = expression.cell_groups(types)
         search.set_visibility(True)
-        hint.set_text("Pick a tissue, then cell types. Genes at least 4× higher in the cell type than in any other "
-                      "(HPA 'cell type enriched'), highest first. Human data, matched by gene symbol.")
+        hint.set_text(
+            "Pick a tissue, then cell types. Genes at least 4× higher in the cell type than in any other "
+            "(HPA 'cell type enriched'), highest first. Human data, matched by gene symbol."
+        )
         draw()
 
     def draw():
@@ -497,33 +738,52 @@ def _markers_dialog(slug: str, box) -> None:
             for name, icon, members in state["groups"]:
                 n = sum(t in chosen for t in members)
                 active = name == state["open"] and not search.value
-                tile = ui.column().classes("items-center cursor-pointer").style(
-                    "gap: 2px; padding: 8px 4px; border-radius: 8px; text-align: center; "
-                    f"border: 1px solid {'var(--pl-link)' if active else 'var(--pl-line-strong)'}; "
-                    f"background: {'var(--pl-blue-bg)' if active else 'transparent'}")
+                tile = (
+                    ui.column()
+                    .classes("items-center cursor-pointer")
+                    .style(
+                        "gap: 2px; padding: 8px 4px; border-radius: 8px; text-align: center; "
+                        f"border: 1px solid {'var(--pl-link)' if active else 'var(--pl-line-strong)'}; "
+                        f"background: {'var(--pl-blue-bg)' if active else 'transparent'}"
+                    )
+                )
                 tile.on("click", lambda name=name: open_group(name))
                 with tile:
                     ui.icon(icon, size="28px").style("color: var(--pl-text-2)")
                     ui.label(name).style("font-size: 12px; font-weight: 500; line-height: 1.2")
-                    ui.label(f"{n} picked" if n else f"{len(members)} types").classes("pl-meta") \
-                        .style(f"font-size: 11px; {'color: var(--pl-link)' if n else ''}")
+                    ui.label(f"{n} picked" if n else f"{len(members)} types").classes(
+                        "pl-meta"
+                    ).style(f"font-size: 11px; {'color: var(--pl-link)' if n else ''}")
         types_box.clear()
         q = (search.value or "").strip().lower()
-        shown = sorted({t for _, _, m in state["groups"] for t in m if q in t}) if q else \
-            next((m for name, _, m in state["groups"] if name == state["open"]), [])
+        shown = (
+            sorted({t for _, _, m in state["groups"] for t in m if q in t})
+            if q
+            else next((m for name, _, m in state["groups"] if name == state["open"]), [])
+        )
         with types_box:
             if q and not shown:
                 ui.label("No cell type matches.").classes("pl-meta")
             for t in shown:
-                ui.chip(t, selectable=True, selected=t in chosen, color="primary",
-                        on_selection_change=lambda e, t=t: toggle(t, e.value)).props("dense outline")
+                ui.chip(
+                    t,
+                    selectable=True,
+                    selected=t in chosen,
+                    color="primary",
+                    on_selection_change=lambda e, t=t: toggle(t, e.value),
+                ).props("dense outline")
         picked_box.clear()
         with picked_box:
             if chosen:
                 ui.label("Picked:").classes("pl-meta")
             for t in chosen:
-                ui.chip(t, removable=True, color="primary", text_color="white",
-                        on_value_change=lambda _e, t=t: toggle(t, False)).props("dense")
+                ui.chip(
+                    t,
+                    removable=True,
+                    color="primary",
+                    text_color="white",
+                    on_value_change=lambda _e, t=t: toggle(t, False),
+                ).props("dense")
 
     def open_group(name: str):
         state["open"] = None if state["open"] == name else name
@@ -539,7 +799,9 @@ def _markers_dialog(slug: str, box) -> None:
         await show()
 
     async def show():
-        kept = {g for g, (cb, _) in ticks.items() if cb.value}  # picking another cell type keeps earlier ticks
+        kept = {
+            g for g, (cb, _) in ticks.items() if cb.value
+        }  # picking another cell type keeps earlier ticks
         # every lookup before any drawing: two quick picks then can't interleave and duplicate a section
         found_by = {ct: await run.io_bound(expression.markers, ct, 15) for ct in list(chosen)}
         if list(found_by) != chosen:  # picks changed while looking up; the newer call draws
@@ -552,22 +814,31 @@ def _markers_dialog(slug: str, box) -> None:
                 ui.html(f'<div class="pl-label">{escape(ct)} · {len(found)} enriched</div>')
                 for h in found:
                     already = h["gene"] in have
-                    fold = f' · {h["fold"]:g}×' if h["fold"] else ""
-                    cb = ui.checkbox(f'{h["gene"]}  {h["ncpm"]:,.0f} nCPM{fold}' + (" · in list" if already else ""),
-                                     value=h["gene"] in kept and not already).props("dense")
+                    fold = f" · {h['fold']:g}×" if h["fold"] else ""
+                    cb = ui.checkbox(
+                        f"{h['gene']}  {h['ncpm']:,.0f} nCPM{fold}"
+                        + (" · in list" if already else ""),
+                        value=h["gene"] in kept and not already,
+                    ).props("dense")
                     cb.set_enabled(not already)
                     ticks[h["gene"]] = (cb, ct)
 
     def add_selected():
         rodent = store.load_meta(slug)["species"] in ("Mus musculus", "Rattus norvegicus")
         # HPA symbols are human (MOG); mouse and rat genes are written Mog
-        chosen = [(g.capitalize() if rodent else g, ct) for g, (cb, ct) in ticks.items() if cb.value]
+        chosen = [
+            (g.capitalize() if rodent else g, ct) for g, (cb, ct) in ticks.items() if cb.value
+        ]
         if not chosen:
             ui.notify("Tick at least one gene", type="warning")
             return
-        box.value = "\n".join([x for x in (box.value or "").splitlines() if x.strip()] + [g for g, _ in chosen])
+        box.value = "\n".join(
+            [x for x in (box.value or "").splitlines() if x.strip()] + [g for g, _ in chosen]
+        )
         m = store.load_meta(slug)
-        m.setdefault("marker_sources", {}).update({g: f"HPA cell type enriched: {ct}" for g, ct in chosen})
+        m.setdefault("marker_sources", {}).update(
+            {g: f"HPA cell type enriched: {ct}" for g, ct in chosen}
+        )
         store.save_meta(slug, m)
         ui.notify(f"Added {len(chosen)} gene(s). Save or run to keep them.")
         dlg.close()
@@ -580,6 +851,7 @@ def _markers_dialog(slug: str, box) -> None:
 
 # ── Settings: inputs, parameters, run ────────────────────────
 
+
 def _blast_section(meta: dict) -> dict:
     """Local off-target check of both arms against a transcriptome DB built with makeblastdb."""
     cfg = meta.get("blast") or {}
@@ -587,17 +859,33 @@ def _blast_section(meta: dict) -> dict:
     warn = blast.source_mismatch(cfg.get("db", ""), meta["source"]) if cfg.get("db") else ""
     if warn:
         ui.html(f'<div class="pl-banner">⚠ {escape(warn)}</div>')
-    ui.label("BLAST+ found on PATH." if found else "BLAST+ not found: install NCBI BLAST+ (win64 installer) "
-             "and restart the app.").classes("pl-meta")
-    db = ui.input("BLAST database", value=cfg.get("db", ""),
-                  placeholder="e.g. .cache/blastdb/GRCh38_rna").props("outlined dense").classes("w-full mono")
+    ui.label(
+        "BLAST+ found on PATH."
+        if found
+        else "BLAST+ not found: install NCBI BLAST+ (win64 installer) and restart the app."
+    ).classes("pl-meta")
+    db = (
+        ui.input(
+            "BLAST database", value=cfg.get("db", ""), placeholder="e.g. .cache/blastdb/GRCh38_rna"
+        )
+        .props("outlined dense")
+        .classes("w-full mono")
+    )
     with ui.row().classes("w-full items-end no-wrap").style("gap: 6px"):
-        fasta = ui.input("…or build one from a transcript FASTA", placeholder="C:/data/GRCh38_rna.fna")             .props("outlined dense").classes("mono").style("flex: 1")
+        fasta = (
+            ui.input("…or build one from a transcript FASTA", placeholder="C:/data/GRCh38_rna.fna")
+            .props("outlined dense")
+            .classes("mono")
+            .style("flex: 1")
+        )
         build_btn = secondary("Build", icon="build")
-    enabled = ui.checkbox("Run BLAST on design (expression and mutation panels)",
-                          value=bool(cfg.get("enabled"))).props("dense")
-    ui.label("Use the same source as the design (NCBI RefSeq or Ensembl): hits count as on-target only "
-             "when their IDs match the gene's transcripts. Off-targets are flagged, not removed.")         .classes("pl-meta")
+    enabled = ui.checkbox(
+        "Run BLAST on design (expression and mutation panels)", value=bool(cfg.get("enabled"))
+    ).props("dense")
+    ui.label(
+        "Use the same source as the design (NCBI RefSeq or Ensembl): hits count as on-target only "
+        "when their IDs match the gene's transcripts. Off-targets are flagged, not removed."
+    ).classes("pl-meta")
     for el in (db, fasta, enabled, build_btn):
         el.set_enabled(found)
 
@@ -610,6 +898,7 @@ def _blast_section(meta: dict) -> dict:
         except Exception as e:  # noqa: BLE001 — makeblastdb errors are shown, not swallowed
             ui.notify(str(e), type="negative")
         build_btn.set_enabled(True)
+
     build_btn.on_click(build)
     return {"db": db, "enabled": enabled}
 
@@ -625,88 +914,148 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
             for panel, proto in meta["panels"].items():
                 label(f"{PANEL_NAME[panel]} · {proto}")
                 if panel == "expression":
-                    fields["genes"] = ui.textarea(placeholder="ACTB\nGAPDH\nKRT5",
-                                                  value="\n".join(meta["genes"])) \
-                        .props("outlined dense").classes("w-full mono")
-                    secondary("Add markers from cell types", icon="add",
-                              on_click=lambda box=fields["genes"]: _markers_dialog(slug, box)).style("margin-top: 4px")
+                    fields["genes"] = (
+                        ui.textarea(placeholder="ACTB\nGAPDH\nKRT5", value="\n".join(meta["genes"]))
+                        .props("outlined dense")
+                        .classes("w-full mono")
+                    )
+                    secondary(
+                        "Add markers from cell types",
+                        icon="add",
+                        on_click=lambda box=fields["genes"]: _markers_dialog(slug, box),
+                    ).style("margin-top: 4px")
                 elif panel == "genotyping":
-                    ui.label(f'{meta["species"]} vs {meta["species_b"]} · orthologs matched by gene symbol') \
-                        .classes("pl-meta")
-                    fields["geno"] = ui.textarea(placeholder="Actb\nGapdh\nMbp",
-                                                 value="\n".join(meta.get("genotyping_genes", []))) \
-                        .props("outlined dense").classes("w-full mono")
-                    fields["sites"] = ui.number("Sites per gene", value=meta.get("sites_per_gene", 3),
-                                                min=1, max=20).props("outlined dense").style("width: 160px")
+                    ui.label(
+                        f"{meta['species']} vs {meta['species_b']} · orthologs matched by gene symbol"
+                    ).classes("pl-meta")
+                    fields["geno"] = (
+                        ui.textarea(
+                            placeholder="Actb\nGapdh\nMbp",
+                            value="\n".join(meta.get("genotyping_genes", [])),
+                        )
+                        .props("outlined dense")
+                        .classes("w-full mono")
+                    )
+                    fields["sites"] = (
+                        ui.number(
+                            "Sites per gene", value=meta.get("sites_per_gene", 3), min=1, max=20
+                        )
+                        .props("outlined dense")
+                        .style("width: 160px")
+                    )
                 else:
-                    fields["variants"] = ui.textarea(placeholder="KRAS c.35G>A\nTP53 c.742C>T",
-                                                     value="\n".join(meta["variants"])) \
-                        .props("outlined dense").classes("w-full mono")
+                    fields["variants"] = (
+                        ui.textarea(
+                            placeholder="KRAS c.35G>A\nTP53 c.742C>T",
+                            value="\n".join(meta["variants"]),
+                        )
+                        .props("outlined dense")
+                        .classes("w-full mono")
+                    )
                     hint = ui.label("").classes("pl-meta")
-                    fields["wt"] = ui.checkbox("Also design the wild-type probe",
-                                               value=meta["generate_wt"]).props("dense")
+                    fields["wt"] = ui.checkbox(
+                        "Also design the wild-type probe", value=meta["generate_wt"]
+                    ).props("dense")
 
                     def show_parse(_e=None, box=fields["variants"], hint=hint):
                         v, errors = parse_hgvs_batch(box.value or "")
-                        hint.set_text(f"{len(v)} mutation(s) read"
-                                      + (f" · can't read: {', '.join(errors[:3])}" if errors else ""))
+                        hint.set_text(
+                            f"{len(v)} mutation(s) read"
+                            + (f" · can't read: {', '.join(errors[:3])}" if errors else "")
+                        )
+
                     fields["variants"].on_value_change(show_parse)
                     show_parse()
                 preset = presets[preset_id(proto)]
-                values = {**{f: getattr(preset, f) for f, _, _ in PARAMS}, **meta["overrides"].get(panel, {})}
+                values = {
+                    **{f: getattr(preset, f) for f, _, _ in PARAMS},
+                    **meta["overrides"].get(panel, {}),
+                }
                 with ui.expansion("Parameters", icon="tune").classes("w-full").props("dense"):
                     if panel in ("mutation", "genotyping"):
-                        ui.label("The junction is fixed on each variant, so these rules only flag probes.") \
-                            .classes("pl-meta")
+                        ui.label(
+                            "The junction is fixed on each variant, so these rules only flag probes."
+                        ).classes("pl-meta")
                     with ui.grid(columns=3).style("gap: 6px"):
-                        fields[panel] = {f: ui.number(text, value=values[f]).props("outlined dense")
-                                         for f, text, _ in PARAMS}
+                        fields[panel] = {
+                            f: ui.number(text, value=values[f]).props("outlined dense")
+                            for f, text, _ in PARAMS
+                        }
 
-            with ui.expansion("Specificity · BLAST+", icon="biotech",
-                              value=bool((meta.get("blast") or {}).get("enabled"))) \
-                    .classes("w-full").props("dense").style("margin-top: 10px"):
+            with (
+                ui.expansion(
+                    "Specificity · BLAST+",
+                    icon="biotech",
+                    value=bool((meta.get("blast") or {}).get("enabled")),
+                )
+                .classes("w-full")
+                .props("dense")
+                .style("margin-top: 10px")
+            ):
                 fields["blast"] = _blast_section(meta)
 
             def save() -> bool:
                 m = store.load_meta(slug)
-                m["blast"] = {"enabled": fields["blast"]["enabled"].value, "db": fields["blast"]["db"].value.strip()}
+                m["blast"] = {
+                    "enabled": fields["blast"]["enabled"].value,
+                    "db": fields["blast"]["db"].value.strip(),
+                }
                 if "genes" in fields:
-                    m["genes"] = list(dict.fromkeys(g.strip() for g in fields["genes"].value.splitlines() if g.strip()))
+                    m["genes"] = list(
+                        dict.fromkeys(
+                            g.strip() for g in fields["genes"].value.splitlines() if g.strip()
+                        )
+                    )
                 if "geno" in fields:
-                    m["genotyping_genes"] = list(dict.fromkeys(
-                        g.strip() for g in fields["geno"].value.splitlines() if g.strip()))
+                    m["genotyping_genes"] = list(
+                        dict.fromkeys(
+                            g.strip() for g in fields["geno"].value.splitlines() if g.strip()
+                        )
+                    )
                     m["sites_per_gene"] = max(1, int(fields["sites"].value or 3))
                 if "variants" in fields:
                     v, errors = parse_hgvs_batch(fields["variants"].value or "")
                     if errors:
-                        ui.notify(f"Can't read: {', '.join(errors[:3])}. Use GENE c.POSREF>ALT", type="warning")
+                        ui.notify(
+                            f"Can't read: {', '.join(errors[:3])}. Use GENE c.POSREF>ALT",
+                            type="warning",
+                        )
                         return False
                     m["variants"], m["generate_wt"] = [x.hgvs for x in v], fields["wt"].value
                 for panel, proto in m["panels"].items():
                     preset = presets[preset_id(proto)]
-                    m["overrides"][panel] = {f: kind(fields[panel][f].value) for f, _, kind in PARAMS
-                                             if fields[panel][f].value is not None
-                                             and kind(fields[panel][f].value) != getattr(preset, f)}
+                    m["overrides"][panel] = {
+                        f: kind(fields[panel][f].value)
+                        for f, _, kind in PARAMS
+                        if fields[panel][f].value is not None
+                        and kind(fields[panel][f].value) != getattr(preset, f)
+                    }
                     try:  # rejects unsafe overrides before saving
                         build_active(preset, m["overrides"][panel])
                     except SafetyError as e:
                         ui.notify(f"{PANEL_NAME[panel]}: {e}", type="warning")
                         return False
                 store.save_meta(slug, m)
-                store.log(slug, "inputs saved", f"{len(m['genes'])} genes, {len(m['variants'])} mutations")
+                store.log(
+                    slug, "inputs saved", f"{len(m['genes'])} genes, {len(m['variants'])} mutations"
+                )
                 return True
-
 
         with ui.column().style("flex: 1; min-width: 0; gap: 0"):
             label("Run log")
-            last = escape("\n".join(runner.lines[-300:])) if runner.slug == slug and runner.lines \
+            last = (
+                escape("\n".join(runner.lines[-300:]))
+                if runner.slug == slug and runner.lines
                 else "Not run in this session."
+            )
             log_box = ui.html(f'<div class="pl-log">{last}</div>').classes("w-full")
 
     def poll():
         if runner.slug != slug:
             return
-        log_box.set_content(f'<div class="pl-log">{escape(chr(10).join(runner.lines[-300:]))}</div>')
+        log_box.set_content(
+            f'<div class="pl-log">{escape(chr(10).join(runner.lines[-300:]))}</div>'
+        )
         busy = runner.running
         run_btn.set_enabled(not busy)
         cancel_btn.set_visibility(busy)

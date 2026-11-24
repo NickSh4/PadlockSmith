@@ -3,28 +3,36 @@
 calc_tm: SantaLucia 1998 at 50 mM Na+, 200 nM oligo (quick, buffer-free estimate).
 arm_tm: what probe design uses; Biopython Tm_NN at the buffer of the restraints profile.
 """
+
 from __future__ import annotations
+
 import math
 
 # SantaLucia 1998 unified NN parameters (DNA/DNA)
 # dH in cal/mol, dS in cal/(mol·K)
 NN_PARAMS: dict[str, tuple[float, float]] = {
-    "AA": (-7900, -22.2), "TT": (-7900, -22.2),
+    "AA": (-7900, -22.2),
+    "TT": (-7900, -22.2),
     "AT": (-7200, -20.4),
     "TA": (-7200, -21.3),
-    "CA": (-8500, -22.7), "TG": (-8500, -22.7),
-    "GT": (-8400, -22.4), "AC": (-8400, -22.4),
-    "CT": (-7800, -21.0), "AG": (-7800, -21.0),
-    "GA": (-8200, -22.2), "TC": (-8200, -22.2),
+    "CA": (-8500, -22.7),
+    "TG": (-8500, -22.7),
+    "GT": (-8400, -22.4),
+    "AC": (-8400, -22.4),
+    "CT": (-7800, -21.0),
+    "AG": (-7800, -21.0),
+    "GA": (-8200, -22.2),
+    "TC": (-8200, -22.2),
     "CG": (-10600, -27.2),
     "GC": (-9800, -24.4),
-    "GG": (-8000, -19.9), "CC": (-8000, -19.9),
+    "GG": (-8000, -19.9),
+    "CC": (-8000, -19.9),
 }
 
 # Initiation parameters
 INIT_PARAMS = {
-    "init_AT": (2300, 4.1),   # terminal A-T
-    "init_GC": (100, -2.8),   # terminal G-C
+    "init_AT": (2300, 4.1),  # terminal A-T
+    "init_GC": (100, -2.8),  # terminal G-C
 }
 
 R = 1.987  # gas constant cal/(mol·K)
@@ -51,7 +59,7 @@ def calc_tm(seq: str, na_conc: float = 0.05, oligo_conc: float = 200e-9) -> floa
     dS = 0.0
 
     for i in range(n - 1):
-        dinuc = seq[i:i + 2]
+        dinuc = seq[i : i + 2]
         if dinuc in NN_PARAMS:
             h, s = NN_PARAMS[dinuc]
             dH += h
@@ -90,11 +98,21 @@ def arm_tm(seq: str, r) -> float:
     Owczarzy 2008 salt correction (saltcorr=7), then formamide (0.65 C/%) and DMSO (0.75 C/%).
     """
     from Bio.SeqUtils import MeltingTemp as mt
-    tm = mt.Tm_NN(seq.upper().replace("U", "T"), nn_table=mt.DNA_NN3,
-                  dnac1=r.oligo_conc * 1e9, dnac2=0, saltcorr=7,
-                  Na=r.na_conc * 1000, K=r.k_conc * 1000, Tris=r.tris_conc * 1000,
-                  Mg=r.mg_conc * 1000, dNTPs=0)
-    return round(mt.chem_correction(tm, DMSO=r.dmso_pct, fmd=r.formamide_pct, fmdmethod=1), 1)
+
+    tm = mt.Tm_NN(
+        seq.upper().replace("U", "T"),
+        nn_table=mt.DNA_NN3,
+        dnac1=r.oligo_conc * 1e9,
+        dnac2=0,
+        saltcorr=7,
+        Na=r.na_conc * 1000,
+        K=r.k_conc * 1000,
+        Tris=r.tris_conc * 1000,
+        Mg=r.mg_conc * 1000,
+        dNTPs=0,
+    )
+    corrected = mt.chem_correction(tm, DMSO=r.dmso_pct, fmd=r.formamide_pct, fmdmethod=1)
+    return round(float(corrected), 1)
 
 
 def basic_tm(seq: str) -> float:

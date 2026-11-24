@@ -18,9 +18,10 @@ behaviour rather than an error:
 Together these meant a single-isoform gene such as mouse Gapdh returned
 one probe, or none at all.
 """
-import sys
+
 import os
 import random
+import sys
 
 import pytest
 
@@ -28,11 +29,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from core.pipeline import run_pipeline  # noqa: E402
 from core.restraints import (  # noqa: E402
-    build_active, check_tm_gc_satisfiable, load_all_presets,
+    build_active,
+    check_tm_gc_satisfiable,
+    load_all_presets,
     validate_restraints_consistency,
 )
 from data.models import Protocol  # noqa: E402
-
 
 PRESET_PROTOCOL = {
     "kod_sop_default": Protocol.KOD,
@@ -54,6 +56,7 @@ def presets():
 
 
 # ── Constraint satisfiability ───────────────────────────────
+
 
 @pytest.mark.parametrize("preset_id", sorted(PRESET_PROTOCOL))
 def test_preset_tm_and_gc_windows_are_satisfiable(presets, preset_id):
@@ -80,26 +83,31 @@ def test_preset_declares_buffer_conditions(presets, preset_id):
     assert p.na_conc > 0, f"{preset_id} declares no Na+ concentration"
     assert 0.01 <= p.na_conc <= 1.0, (
         f"{preset_id} na_conc={p.na_conc} M is outside the plausible range "
-        f"for a hybridisation or ligation buffer")
+        f"for a hybridisation or ligation buffer"
+    )
     assert 0 <= p.mg_conc <= 0.1
     assert p.oligo_conc > 0
 
 
 # ── End-to-end designability ────────────────────────────────
 
+
 @pytest.mark.parametrize("preset_id", sorted(PRESET_PROTOCOL))
 def test_preset_yields_probes_on_a_normal_transcript(presets, transcript, preset_id):
     """Every shipped preset must produce probes on an ordinary transcript."""
     preset = presets[preset_id]
     res = run_pipeline(
-        ["Gapdh"], build_active(preset), PRESET_PROTOCOL[preset_id],
+        ["Gapdh"],
+        build_active(preset),
+        PRESET_PROTOCOL[preset_id],
         species="Mus musculus",
         isoform_sequences={"Gapdh": {"NM_008084": transcript}},
     )
     assert res.success, f"{preset_id}: pipeline failed"
     assert res.candidates, (
         f"{preset_id} produced ZERO probes on a 1.3 kb transcript — "
-        f"check that the Tm window is reachable within the GC window")
+        f"check that the Tm window is reachable within the GC window"
+    )
 
 
 @pytest.mark.parametrize("preset_id", sorted(PRESET_PROTOCOL))
@@ -107,18 +115,21 @@ def test_probe_tms_fall_inside_the_declared_window(presets, transcript, preset_i
     """Reported Tm must honour the profile's own window and buffer."""
     preset = presets[preset_id]
     res = run_pipeline(
-        ["Gapdh"], build_active(preset), PRESET_PROTOCOL[preset_id],
+        ["Gapdh"],
+        build_active(preset),
+        PRESET_PROTOCOL[preset_id],
         species="Mus musculus",
         isoform_sequences={"Gapdh": {"NM_008084": transcript}},
     )
     for c in res.candidates:
         for label, tm in (("arm5", c.arm5_tm), ("arm3", c.arm3_tm)):
             assert preset.tm_min <= tm <= preset.tm_max, (
-                f"{preset_id} {label} Tm {tm:.1f} outside "
-                f"{preset.tm_min}-{preset.tm_max} C")
+                f"{preset_id} {label} Tm {tm:.1f} outside {preset.tm_min}-{preset.tm_max} C"
+            )
 
 
 # ── Junction tiling ─────────────────────────────────────────
+
 
 def test_single_isoform_gene_yields_multiple_spaced_probes(presets, transcript):
     """REGRESSION: a single-isoform gene must not collapse to one probe.
@@ -130,26 +141,34 @@ def test_single_isoform_gene_yields_multiple_spaced_probes(presets, transcript):
     """
     preset = presets["kod_sop_default"]
     res = run_pipeline(
-        ["Gapdh"], build_active(preset), Protocol.KOD, species="Mus musculus",
+        ["Gapdh"],
+        build_active(preset),
+        Protocol.KOD,
+        species="Mus musculus",
         isoform_sequences={"Gapdh": {"NM_008084": transcript}},
         max_probes_per_gene=10,
     )
     assert len(res.candidates) > 1, (
         "single-isoform gene collapsed to one probe — junction tiling is "
-        "not walking the designable region")
+        "not walking the designable region"
+    )
 
     junctions = sorted(c.junction_pos for c in res.candidates)
     span = junctions[-1] - junctions[0]
     assert span > 200, (
         f"probes span only {span} nt of a {len(transcript)} nt transcript — "
-        f"candidates are clustered rather than tiled: {junctions}")
+        f"candidates are clustered rather than tiled: {junctions}"
+    )
 
 
 def test_selected_probes_do_not_overlap(presets, transcript):
     """Adjacent probes must clear both arms."""
     preset = presets["kod_sop_default"]
     res = run_pipeline(
-        ["Gapdh"], build_active(preset), Protocol.KOD, species="Mus musculus",
+        ["Gapdh"],
+        build_active(preset),
+        Protocol.KOD,
+        species="Mus musculus",
         isoform_sequences={"Gapdh": {"NM_008084": transcript}},
         max_probes_per_gene=10,
     )
@@ -158,14 +177,18 @@ def test_selected_probes_do_not_overlap(presets, transcript):
     for a, b in zip(junctions, junctions[1:]):
         assert b - a >= footprint, (
             f"probes at {a} and {b} are {b - a} nt apart, closer than the "
-            f"{footprint} nt probe footprint")
+            f"{footprint} nt probe footprint"
+        )
 
 
 def test_probes_are_returned_in_transcript_order(presets, transcript):
     """Exported panels should read 5' to 3' along the transcript."""
     preset = presets["kod_sop_default"]
     res = run_pipeline(
-        ["Gapdh"], build_active(preset), Protocol.KOD, species="Mus musculus",
+        ["Gapdh"],
+        build_active(preset),
+        Protocol.KOD,
+        species="Mus musculus",
         isoform_sequences={"Gapdh": {"NM_008084": transcript}},
         max_probes_per_gene=10,
     )

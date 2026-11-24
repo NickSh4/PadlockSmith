@@ -1,11 +1,19 @@
 """Tests for protocol strategies: KOD, T4RNL2, SCRINSHOT."""
-import sys
+
 import os
+import sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pytest
-from data.models import ProbeTarget, ProbeCandidate, Protocol, RestraintsProfile, ProbeScore, QCReport
-from core.protocols import get_strategy, ProtocolKOD, ProtocolT4RNL2, ProtocolSCRINSHOT
+from core.protocols import ProtocolKOD, ProtocolSCRINSHOT, ProtocolT4RNL2, get_strategy
+from data.models import (
+    ProbeCandidate,
+    ProbeScore,
+    ProbeTarget,
+    Protocol,
+    QCReport,
+    RestraintsProfile,
+)
 
 
 def _make_target():
@@ -65,7 +73,7 @@ class TestProtocolKOD:
         """KOD IDT notation should have /5Phos/ prefix and rN suffix."""
         strategy = ProtocolKOD()
         candidate = _make_candidate(protocol=Protocol.KOD)
-        r = RestraintsProfile(protocol=Protocol.KOD)
+        RestraintsProfile(protocol=Protocol.KOD)
         idt = strategy.assemble_idt(candidate)
         assert idt.startswith("/5Phos/"), f"KOD IDT should start with /5Phos/, got {idt}"
         assert "r" in idt.lower(), f"KOD IDT should contain rN bases, got {idt}"
@@ -105,9 +113,12 @@ class TestProtocolKOD:
         strategy = ProtocolKOD()
         r = RestraintsProfile(
             protocol=Protocol.KOD,
-            arm_length_min=15, arm_length_max=25,
-            gc_min=0.3, gc_max=0.7,
-            tm_min=50, tm_max=65,
+            arm_length_min=15,
+            arm_length_max=25,
+            gc_min=0.3,
+            gc_max=0.7,
+            tm_min=50,
+            tm_max=65,
             homopolymer_max=4,
         )
 
@@ -140,7 +151,7 @@ class TestProtocolT4RNL2:
         """T4RNL2 IDT notation should match KOD format."""
         strategy = ProtocolT4RNL2()
         candidate = _make_candidate(protocol=Protocol.T4RNL2)
-        r = RestraintsProfile(protocol=Protocol.T4RNL2)
+        RestraintsProfile(protocol=Protocol.T4RNL2)
         idt = strategy.assemble_idt(candidate)
         assert idt.startswith("/5Phos/"), f"T4RNL2 IDT should start with /5Phos/, got {idt}"
         assert "r" in idt.lower(), f"T4RNL2 IDT should contain rN bases, got {idt}"
@@ -166,7 +177,9 @@ class TestProtocolSCRINSHOT:
         """SCRINSHOT should return empty string (no rN)."""
         strategy = ProtocolSCRINSHOT()
         target = _make_target()
-        suffix = strategy.build_rn_suffix(target, 12, RestraintsProfile(protocol=Protocol.SCRINSHOT))
+        suffix = strategy.build_rn_suffix(
+            target, 12, RestraintsProfile(protocol=Protocol.SCRINSHOT)
+        )
         assert suffix == "", f"SCRINSHOT should return empty rN suffix, got '{suffix}'"
 
     def test_assemble_idt_has_5phos_no_rn(self):
@@ -174,7 +187,7 @@ class TestProtocolSCRINSHOT:
         strategy = ProtocolSCRINSHOT()
         candidate = _make_candidate(protocol=Protocol.SCRINSHOT)
         candidate.rn_bases = ""  # SCRINSHOT has no rN
-        r = RestraintsProfile(protocol=Protocol.SCRINSHOT)
+        RestraintsProfile(protocol=Protocol.SCRINSHOT)
         idt = strategy.assemble_idt(candidate)
         assert idt.startswith("/5Phos/"), f"SCRINSHOT IDT should start with /5Phos/, got {idt}"
         assert not idt.endswith(" "), f"SCRINSHOT IDT should not end with space for rN, got {idt}"
@@ -234,11 +247,15 @@ class TestGetStrategy:
     def test_get_strategy_t4rnl2(self):
         """get_strategy should return ProtocolT4RNL2 for Protocol.T4RNL2."""
         strategy = get_strategy(Protocol.T4RNL2)
-        assert isinstance(strategy, ProtocolT4RNL2), f"Expected ProtocolT4RNL2, got {type(strategy)}"
+        assert isinstance(strategy, ProtocolT4RNL2), (
+            f"Expected ProtocolT4RNL2, got {type(strategy)}"
+        )
         assert strategy.protocol == Protocol.T4RNL2
 
     def test_get_strategy_scrinshot(self):
         """get_strategy should return ProtocolSCRINSHOT for Protocol.SCRINSHOT."""
         strategy = get_strategy(Protocol.SCRINSHOT)
-        assert isinstance(strategy, ProtocolSCRINSHOT), f"Expected ProtocolSCRINSHOT, got {type(strategy)}"
+        assert isinstance(strategy, ProtocolSCRINSHOT), (
+            f"Expected ProtocolSCRINSHOT, got {type(strategy)}"
+        )
         assert strategy.protocol == Protocol.SCRINSHOT

@@ -1,10 +1,13 @@
 """Restraints management: load presets, merge overrides, validate safety rules.
 Phase 2: versioning, hashing, diff support.
 """
+
 from __future__ import annotations
+
 import json
 from pathlib import Path
-from data.models import RestraintsProfile, ActiveRestraints, Protocol, ScoringWeights
+
+from data.models import ActiveRestraints, Protocol, RestraintsProfile
 
 PRESETS_DIR = Path(__file__).parent.parent / "presets" / "default_presets"
 USER_PRESETS_DIR = Path(__file__).parent.parent / "presets" / "user_presets"
@@ -100,7 +103,7 @@ def check_tm_gc_satisfiable(r: RestraintsProfile) -> str | None:
 
     def _tm_at(gc_fraction: float) -> float:
         n_gc = max(0, min(n, round(n * gc_fraction)))
-        seq = ("GC" * n)[:n_gc] + ("AT" * n)[:n - n_gc]
+        seq = ("GC" * n)[:n_gc] + ("AT" * n)[: n - n_gc]
         return arm_tm(seq, r)
 
     tm_at_max_gc = _tm_at(r.gc_max)
@@ -109,7 +112,7 @@ def check_tm_gc_satisfiable(r: RestraintsProfile) -> str | None:
 
     if tm_at_max_gc < r.tm_min:
         return (
-            f"Tm window unreachable: at {r.gc_max*100:.0f}% GC (the maximum "
+            f"Tm window unreachable: at {r.gc_max * 100:.0f}% GC (the maximum "
             f"allowed) a {n}-mer melts at ~{tm_at_max_gc:.1f} C in "
             f"{salt_mm:.0f} mM Na+, below tm_min={r.tm_min} C. No sequence "
             f"can satisfy both windows. Raise gc_max, lower tm_min, or set "
@@ -118,7 +121,7 @@ def check_tm_gc_satisfiable(r: RestraintsProfile) -> str | None:
         )
     if tm_at_min_gc > r.tm_max:
         return (
-            f"Tm window unreachable: at {r.gc_min*100:.0f}% GC (the minimum "
+            f"Tm window unreachable: at {r.gc_min * 100:.0f}% GC (the minimum "
             f"allowed) a {n}-mer already melts at ~{tm_at_min_gc:.1f} C in "
             f"{salt_mm:.0f} mM Na+, above tm_max={r.tm_max} C. Lower gc_min, "
             f"raise tm_max, or correct na_conc."
@@ -157,6 +160,7 @@ def save_user_preset(profile: RestraintsProfile):
 
 
 # --- Phase 2: Versioning & Diff ---
+
 
 def bump_version(profile: RestraintsProfile) -> RestraintsProfile:
     """Return a copy with incremented version."""
