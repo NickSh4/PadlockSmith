@@ -24,12 +24,12 @@ class ProtocolStrategy(ABC):
         ...
 
     @abstractmethod
-    def assemble_probe(self, candidate: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_probe(self, candidate: ProbeCandidate) -> str:
         """Assemble full probe sequence with IDT notation."""
         ...
 
     @abstractmethod
-    def assemble_idt(self, candidate: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_idt(self, candidate: ProbeCandidate) -> str:
         """Assemble IDT ordering notation."""
         ...
 
@@ -85,13 +85,13 @@ class ProtocolKOD(ProtocolStrategy):
             mrna_base = target.mrna_sequence[junction_idx]
         return mRNA_base_to_rN(mrna_base)
 
-    def assemble_probe(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_probe(self, c: ProbeCandidate) -> str:
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end (its 5' end is at ligation junction),
         # arm5 at 3' end before rN (its 3' end is at ligation junction)
         return c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
 
-    def assemble_idt(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_idt(self, c: ProbeCandidate) -> str:
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end, arm5 at 3' end before rN
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
@@ -129,12 +129,12 @@ class ProtocolT4RNL2(ProtocolStrategy):
             mrna_base = target.mrna_sequence[junction_idx]
         return mRNA_base_to_rN(mrna_base)
 
-    def assemble_probe(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_probe(self, c: ProbeCandidate) -> str:
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end, arm5 at 3' end before rN
         return c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
 
-    def assemble_idt(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_idt(self, c: ProbeCandidate) -> str:
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end, arm5 at 3' end before rN
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
@@ -155,12 +155,12 @@ class ProtocolSCRINSHOT(ProtocolStrategy):
     def build_rn_suffix(self, target: ProbeTarget, junction_idx: int, r: RestraintsProfile) -> str:
         return ""  # No rN for SCRINSHOT
 
-    def assemble_probe(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_probe(self, c: ProbeCandidate) -> str:
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end, arm5 at 3' end (SCRINSHOT: no rN)
         return c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
 
-    def assemble_idt(self, c: ProbeCandidate, r: RestraintsProfile) -> str:
+    def assemble_idt(self, c: ProbeCandidate) -> str:
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end, arm5 at 3' end (SCRINSHOT: no rN)
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5

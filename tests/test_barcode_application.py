@@ -23,9 +23,9 @@ def _probe(gene="ACTB", lbar_id="ACTB", lbar_seq="N" * 20):
                        junction_shift=0, lbar_id=lbar_id, lbar_seq=lbar_seq,
                        anchor_name="Anchor1", anchor_seq="T" * 20, rn_bases="rG",
                        protocol=Protocol.KOD)
-    strategy, r = get_strategy(Protocol.KOD), RestraintsProfile()
-    c.full_sequence = strategy.assemble_probe(c, r)
-    c.idt_notation = strategy.assemble_idt(c, r)
+    strategy = get_strategy(Protocol.KOD)
+    c.full_sequence = strategy.assemble_probe(c)
+    c.idt_notation = strategy.assemble_idt(c)
     c.total_length = len(c.full_sequence) + 1
     return c
 
@@ -38,10 +38,10 @@ def test_recorded_length_follows_a_barcode_of_a_different_size():
     was = c.total_length
 
     # What apply_barcodes does: swap the barcode, re-assemble, refresh the length.
-    strategy, r = get_strategy(c.protocol), RestraintsProfile(protocol=c.protocol)
+    strategy = get_strategy(c.protocol)
     c.lbar_seq = "ACGT" * 7  # 28 nt, against a 20 nt placeholder
-    c.full_sequence = strategy.assemble_probe(c, r)
-    c.idt_notation = strategy.assemble_idt(c, r)
+    c.full_sequence = strategy.assemble_probe(c)
+    c.idt_notation = strategy.assemble_idt(c)
     c.total_length = len(c.full_sequence) + (1 if c.rn_bases else 0)
 
     assert c.total_length == was + 8, "recorded length must track the rebuilt sequence"

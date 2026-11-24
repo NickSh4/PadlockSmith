@@ -198,17 +198,16 @@ def apply_barcodes(slug: str) -> int:
     Key: gene symbol for expression probes, probe name (lbar_id) for mutation probes.
     """
     from core.protocols import get_strategy
-    from data.models import RestraintsProfile
     meta, probes = load_meta(slug), load_probes(slug)
     n = 0
     for p in probes:
         c = p["probe"]
         seq = meta["barcodes"].get(c.lbar_id or c.target.gene_symbol)
         if seq and seq != c.lbar_seq:
-            strategy, r = get_strategy(c.protocol), RestraintsProfile(protocol=c.protocol)
+            strategy = get_strategy(c.protocol)
             c.lbar_seq = seq
-            c.full_sequence = strategy.assemble_probe(c, r)
-            c.idt_notation = strategy.assemble_idt(c, r)
+            c.full_sequence = strategy.assemble_probe(c)
+            c.idt_notation = strategy.assemble_idt(c)
             # A real barcode need not be the length of the NNNN placeholder it replaces,
             # so the recorded length goes stale here. csv_export, tools/padlock_qc.py and
             # page_qc all read total_length, and QC compares it against

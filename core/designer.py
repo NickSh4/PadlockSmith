@@ -183,8 +183,8 @@ def design_probes(
                     )
 
                     # Assemble
-                    c.full_sequence = strategy.assemble_probe(c, r)
-                    c.idt_notation = strategy.assemble_idt(c, r)
+                    c.full_sequence = strategy.assemble_probe(c)
+                    c.idt_notation = strategy.assemble_idt(c)
                     c.total_length = len(c.full_sequence) + (1 if rn else 0)
 
                     # Hairpin QC
@@ -442,8 +442,8 @@ def design_variant_probes(
                     qc_report=qc,
                 )
 
-                c.full_sequence = strategy.assemble_probe(c, r)
-                c.idt_notation = strategy.assemble_idt(c, r)
+                c.full_sequence = strategy.assemble_probe(c)
+                c.idt_notation = strategy.assemble_idt(c)
                 c.total_length = len(c.full_sequence) + (1 if rn else 0)
 
                 # Per arm: on the whole ~80 nt probe the heuristic finds a stem in nearly every sequence.

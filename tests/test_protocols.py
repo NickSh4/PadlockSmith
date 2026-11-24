@@ -66,7 +66,7 @@ class TestProtocolKOD:
         strategy = ProtocolKOD()
         candidate = _make_candidate(protocol=Protocol.KOD)
         r = RestraintsProfile(protocol=Protocol.KOD)
-        idt = strategy.assemble_idt(candidate, r)
+        idt = strategy.assemble_idt(candidate)
         assert idt.startswith("/5Phos/"), f"KOD IDT should start with /5Phos/, got {idt}"
         assert "r" in idt.lower(), f"KOD IDT should contain rN bases, got {idt}"
 
@@ -141,7 +141,7 @@ class TestProtocolT4RNL2:
         strategy = ProtocolT4RNL2()
         candidate = _make_candidate(protocol=Protocol.T4RNL2)
         r = RestraintsProfile(protocol=Protocol.T4RNL2)
-        idt = strategy.assemble_idt(candidate, r)
+        idt = strategy.assemble_idt(candidate)
         assert idt.startswith("/5Phos/"), f"T4RNL2 IDT should start with /5Phos/, got {idt}"
         assert "r" in idt.lower(), f"T4RNL2 IDT should contain rN bases, got {idt}"
 
@@ -175,7 +175,7 @@ class TestProtocolSCRINSHOT:
         candidate = _make_candidate(protocol=Protocol.SCRINSHOT)
         candidate.rn_bases = ""  # SCRINSHOT has no rN
         r = RestraintsProfile(protocol=Protocol.SCRINSHOT)
-        idt = strategy.assemble_idt(candidate, r)
+        idt = strategy.assemble_idt(candidate)
         assert idt.startswith("/5Phos/"), f"SCRINSHOT IDT should start with /5Phos/, got {idt}"
         assert not idt.endswith(" "), f"SCRINSHOT IDT should not end with space for rN, got {idt}"
 
