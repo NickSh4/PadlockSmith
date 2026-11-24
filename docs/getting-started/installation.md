@@ -34,8 +34,8 @@ Without a key the run logs one line at startup saying so, with the figures above
 ## Install from Source
 
 ```bash
-git clone https://github.com/nickshakari/padlock-designer.git
-cd padlock-designer
+git clone https://github.com/NickSh4/PadlockSmith.git
+cd PadlockSmith
 pip install .
 ```
 

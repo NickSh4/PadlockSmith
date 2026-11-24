@@ -38,9 +38,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/nickshakari/padlock-designer"
-Repository = "https://github.com/nickshakari/padlock-designer"
-Issues = "https://github.com/nickshakari/padlock-designer/issues"
+Homepage = "https://github.com/NickSh4/PadlockSmith"
+Repository = "https://github.com/NickSh4/PadlockSmith"
+Issues = "https://github.com/NickSh4/PadlockSmith/issues"
 
 [project.scripts]
 padlock-designer = "main:main"

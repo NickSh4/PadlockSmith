@@ -37,7 +37,7 @@ If you use Padlock Probe Designer in your research, please cite:
   author  = {Shakari, Nick},
   title   = {Padlock Probe Designer},
   year    = {2026},
-  url     = {https://github.com/nickshakari/padlock-designer},
+  url     = {https://github.com/NickSh4/PadlockSmith},
   version = {1.0.0}
 }
 ```

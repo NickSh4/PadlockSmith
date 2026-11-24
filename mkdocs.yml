@@ -1,8 +1,8 @@
 site_name: Padlock Probe Designer
 site_description: Automated padlock probe design for spatial transcriptomics
-site_url: https://nickshakari.github.io/padlock-designer/
-repo_url: https://github.com/nickshakari/padlock-designer
-repo_name: nickshakari/padlock-designer
+site_url: https://nicksh4.github.io/PadlockSmith/
+repo_url: https://github.com/NickSh4/PadlockSmith
+repo_name: NickSh4/PadlockSmith
 
 theme:
   name: material
