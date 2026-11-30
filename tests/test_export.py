@@ -189,6 +189,25 @@ class TestCSVExport:
                 assert next(reader, None) is None
 
 
+def test_fasta_keeps_the_rn_as_a_readable_base(tmp_path):
+    """REGRESSION: the CLI's FASTA dropped the 3' rN, and the app's wrote "ACGT rG", which
+    FASTA readers turn into "ACGTrG": two bases, the first an ambiguous R."""
+    from Bio import SeqIO
+
+    from export.csv_export import export_fasta
+
+    kod = [_make_test_candidate(Protocol.KOD), _make_test_candidate(Protocol.KOD)]
+    scr = _make_test_candidate(Protocol.SCRINSHOT)
+    path = tmp_path / "p.fa"
+    export_fasta(kod + [scr], path)
+    recs = list(SeqIO.parse(path, "fasta"))
+    rn = kod[0].rn_bases
+    assert rn and recs[0].description.endswith(f"|3prime={rn}")
+    assert str(recs[0].seq) == kod[0].full_sequence + rn[1]  # one base, the probe's real 3' end
+    assert str(recs[2].seq) == scr.full_sequence and "3prime" not in recs[2].description
+    assert len({r.id for r in recs}) == 3  # two probes of one gene still get two names
+
+
 class TestTSVExport:
     """Test TSV export functionality."""
 

@@ -1,4 +1,4 @@
-"""Export probe results to CSV/TSV (Phase 2: provenance + scoring columns)."""
+"""Export probe results to CSV/TSV (Phase 2: provenance + scoring columns) and FASTA."""
 
 from __future__ import annotations
 
@@ -116,3 +116,15 @@ def export_csv(candidates: list[ProbeCandidate], path: str | Path, delimiter: st
 
 def export_tsv(candidates: list[ProbeCandidate], path: str | Path):
     export_csv(candidates, path, delimiter="\t")
+
+
+def export_fasta(candidates: list[ProbeCandidate], path: str | Path):
+    """One record per probe, with the 3' rN as its plain base (rG -> G) so FASTA readers see the
+    probe's real sequence; the header says that last base is RNA ("3prime=rG")."""
+    with open(path, "w", encoding="utf-8") as f:
+        for i, c in enumerate(candidates, 1):
+            note = f"|3prime={c.rn_bases}" if c.rn_bases else ""
+            f.write(
+                f">{c.target.gene_symbol}|{c.lbar_id}|{i}{note}\n"
+                f"{c.full_sequence}{c.rn_bases[1:]}\n"
+            )

@@ -417,7 +417,7 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
     An IDT or plate export freezes the revision and snapshots the ordered probes, which drive
     the "changed since the order" banner and its diff.
     """
-    from export.csv_export import export_csv, export_tsv
+    from export.csv_export import export_csv, export_fasta, export_tsv
     from export.idt_export import export_idt_order
 
     live = [p for p in load_probes(slug) if p["state"] != "removed"]
@@ -447,10 +447,7 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
                 ordered[panel] = entries
                 continue
             else:
-                with open(path, "w", encoding="utf-8") as f:
-                    for c in group:
-                        rn = f" {c.rn_bases}" if c.rn_bases else ""
-                        f.write(f">{c.target.gene_symbol}|{c.lbar_id}\n{c.full_sequence}{rn}\n")
+                export_fasta(group, path)
             lines.append(f"{panel.capitalize()} panel: {len(group)} probes → {path.name}")
             log(slug, "exported", path.name)
         except ValueError as e:

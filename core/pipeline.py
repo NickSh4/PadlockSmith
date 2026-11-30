@@ -285,6 +285,15 @@ def _stage_fetch(
 # ═══════════════════════════════════════════════════════════════════
 
 
+def build_kmer_index(all_sequences: dict[str, dict[str, str]], k: int) -> KmerIndex:
+    """{gene: {transcript: seq}} -> one index, labelled by gene: isoforms are not off-targets."""
+    kmer_index = KmerIndex(k=k)
+    for gene, isoforms in all_sequences.items():
+        for seq in isoforms.values():
+            kmer_index.add_sequence(gene, seq)
+    return kmer_index
+
+
 def _stage_kmer_index(
     log: PipelineLogger,
     step: int,
@@ -296,12 +305,8 @@ def _stage_kmer_index(
     """Build the k-mer uniqueness index over every fetched transcript."""
     log.step_start(step, "Building k-mer uniqueness index", total_steps)
     k = active.get("kmer_size")
-    kmer_index = KmerIndex(k=k)
-    n_seqs = 0
-    for gene, isoforms in all_sequences.items():
-        for seq in isoforms.values():
-            kmer_index.add_sequence(gene, seq)  # label by gene: isoforms are not off-targets
-            n_seqs += 1
+    kmer_index = build_kmer_index(all_sequences, k)
+    n_seqs = sum(len(isoforms) for isoforms in all_sequences.values())
     log.info(f"Indexed {n_seqs} transcript(s)")
     log.info(f"{kmer_index.num_kmers} unique {k}-mers")
     log.step_end(step, success=True, summary=f"{kmer_index.num_kmers} k-mers from {n_seqs} seqs")
@@ -363,7 +368,9 @@ def _stage_blast_qc(
         f"BLAST: {len(arms)} arms against {', '.join(kwargs['databases'] or ['refseq_mrna'])}. "
         "This can take minutes; Cancel takes effect when BLAST finishes."
     )
-    checked = check_arms_specificity(arms, **kwargs)  # one blastn run per database, not per arm
+    genes = [c.target.gene_symbol for c in candidates for _ in (c.arm5, c.arm3)]
+    # one blastn run per database, not per arm
+    checked = check_arms_specificity(arms, genes=genes, **kwargs)
     for i, cand in enumerate(candidates):
         (pass5, msgs5, hits5), (pass3, msgs3, hits3) = checked[2 * i], checked[2 * i + 1]
         cand.qc_warnings += [f"arm 5′: {m}" for m in msgs5 if m.startswith("Off-target")] + [
@@ -555,6 +562,7 @@ def run_pipeline(
     log_dir: str | Path | None = None,
     genome_build: str = "GRCh38",
     cancel_event: threading.Event | None = None,
+    kmer_index: KmerIndex | None = None,
 ) -> PipelineResult:
     """Design tiling padlock probes across consensus regions of each gene.
 
@@ -577,6 +585,8 @@ def run_pipeline(
         log_dir: Directory for the structured log file.
         genome_build: Genome build recorded in provenance.
         cancel_event: Set to request cooperative cancellation.
+        kmer_index: Prebuilt index (batch mode designs one gene per call but must
+            still flag arms shared with the batch's other genes).
 
     Returns:
         PipelineResult. Check ``genes_failed`` for retryable retrieval
@@ -631,9 +641,10 @@ def run_pipeline(
         log.step_end(2, success=True, summary=f"{len(regions_by_gene)} gene(s) with regions")
 
         # ── 3. K-mer index ───────────────────────────────────────
-        kmer_index = _stage_kmer_index(
-            log, 3, total_steps, all_sequences=all_sequences, active=active
-        )
+        if kmer_index is None:
+            kmer_index = _stage_kmer_index(
+                log, 3, total_steps, all_sequences=all_sequences, active=active
+            )
 
         # ── 4. Design candidates ─────────────────────────────────
         log.step_start(4, "Designing probe candidates per gene", total_steps)

@@ -127,6 +127,27 @@ def test_probe_qc_has_no_false_blockers(candidates):
     assert any(f[0] == "WARNING" and "BLAST not run" in f[2] for f in findings)
 
 
+def test_probe_qc_uses_the_panels_own_arm_range():
+    """REGRESSION: QC read the preset's 15-15 nt arms, so a panel designed with Arm max 20
+    got a length warning on every longer arm."""
+    from ui_web.page_qc import run_qc
+
+    overrides = {"arm_length_max": 20}
+    rng = random.Random(3)
+    seq = "".join(rng.choice("ACGT") for _ in range(1500))
+    active = build_active(load_all_presets()["t4rnl2_sop_default"], overrides)
+    cands = run_pipeline(
+        ["G"], active, Protocol.T4RNL2, isoform_sequences={"G": {"T": seq}}
+    ).candidates
+    assert any(len(c.arm3) > 15 or len(c.arm5) > 15 for c in cands)
+    slug = store.new_project("Wide", {"expression": "T4RNL2"})
+    meta = store.load_meta(slug)
+    meta["overrides"] = {"expression": overrides}
+    store.save_meta(slug, meta)
+    store.merge_design(slug, cands, {"expression"})
+    assert not [f for f in run_qc(slug) if "length" in f[2] and "outside" in f[2]]
+
+
 def test_pool_that_does_not_fit_still_writes_the_order_form(candidates):
     slug = store.new_project("Big", {"expression": "T4RNL2"})
     store.merge_design(slug, candidates, {"expression"})

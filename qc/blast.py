@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -39,6 +40,7 @@ class BlastHit:
     mismatches: int
     evalue: float
     strand: str
+    title: str = ""  # stitle: carries the gene symbol, e.g. "... (GAPDH), mRNA"
 
     def to_dict(self) -> dict:
         return {
@@ -48,6 +50,7 @@ class BlastHit:
             "mismatches": self.mismatches,
             "evalue": self.evalue,
             "strand": self.strand,
+            "title": self.title,
         }
 
     @classmethod
@@ -86,7 +89,9 @@ def run_blast_many(
     cache = get_blast_cache() if use_cache else None
     stamp = _db_stamp(db)
     keys = {
-        q: make_cache_key(q, db, stamp, "minus", str(identity_threshold), str(min_aligned))
+        q: make_cache_key(
+            q, db, stamp, "minus", "stitle", str(identity_threshold), str(min_aligned)
+        )
         for q in seqs
     }
     for q in seqs:
@@ -123,7 +128,7 @@ def run_blast_many(
             "-db",
             db,
             "-outfmt",
-            "6 qseqid sseqid pident length mismatch evalue sstrand",
+            "6 qseqid sseqid pident length mismatch evalue sstrand stitle",
             "-strand",
             "minus",
             "-dust",
@@ -166,6 +171,7 @@ def run_blast_many(
                     mismatches=int(parts[4]),
                     evalue=float(parts[5]),
                     strand=parts[6],
+                    title=parts[7] if len(parts) > 7 else "",
                 )
             except (ValueError, IndexError):
                 # A single malformed row shouldn't sink the whole result set,
@@ -201,14 +207,31 @@ def run_blast(
     ]
 
 
+def _accession(seq_id: str) -> str:
+    """'NM_005228.5' or 'ref|NM_005228.5|' -> 'NM_005228': a DB from another RefSeq release
+    carries other version numbers for the same transcript."""
+    return [p for p in seq_id.split("|") if p][-1].split(".")[0]
+
+
+def _names_gene(title: str, gene: str) -> bool:
+    """RefSeq '... (GAPDH), transcript variant 1' or Ensembl '... gene_symbol:GAPDH ...'."""
+    t, g = title.lower(), re.escape(gene.lower())
+    return re.search(rf"\({g}\)|gene_symbol:{g}(\s|$)", t) is not None
+
+
 def check_arms_specificity(
     arms: Sequence[tuple[str, str | Iterable[str]]],
     identity_threshold: float = 85.0,
     min_aligned: int = 15,
     databases: list[str] | None = None,
     use_cache: bool = True,
+    genes: Sequence[str] | None = None,
 ) -> list[tuple[bool | None, list[str], int]]:
-    """check_arm_specificity for many (arm, own transcript IDs) pairs, one blastn run per DB."""
+    """check_arm_specificity for many (arm, own transcript IDs) pairs, one blastn run per DB.
+
+    `genes` (one per arm) also counts hits whose title names that gene as on-target: the
+    design fetches mRNA only, so the gene's own non-coding records (NR_) are not in its IDs.
+    """
     if not blast_available():
         return [
             (
@@ -221,7 +244,8 @@ def check_arms_specificity(
             )
             for _ in arms
         ]
-    own = [[ids] if isinstance(ids, str) else list(ids) for _, ids in arms]
+    own = [{_accession(i) for i in ([ids] if isinstance(ids, str) else ids)} for _, ids in arms]
+    arm_genes = list(genes) if genes else [""] * len(arms)
     results: list[list] = [[True, [], 0] for _ in arms]
     for db in databases or ["refseq_mrna"]:
         try:
@@ -239,8 +263,12 @@ def check_arms_specificity(
                 r[1].append(f"BLAST FAILED on {db}: {e}; specificity UNKNOWN")
                 r[0] = None
             continue
-        for (arm, _), ids, r in zip(arms, own, results):
-            off = [h for h in hits[arm] if not any(tid in h.subject_id for tid in ids)]
+        for (arm, _), ids, gene, r in zip(arms, own, arm_genes, results):
+            off = [
+                h
+                for h in hits[arm]
+                if _accession(h.subject_id) not in ids and not (gene and _names_gene(h.title, gene))
+            ]
             r[2] += len(off)
             if off and r[0] is not None:
                 r[0] = False

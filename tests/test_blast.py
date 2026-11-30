@@ -244,6 +244,20 @@ class TestBlastHit:
 
 
 class TestBatch:
+    def test_own_gene_records_are_not_off_target(self, monkeypatch, no_cache, blast_present):
+        """REGRESSION: a GAPDH arm hit GAPDH's own NR_152150.2 (never fetched, since the design
+        takes mRNA only) and a newer version of its own NM_, and both counted as off-targets."""
+        rows = [
+            "q0\tNR_152150.2\t100.0\t18\t0\t1e-03\tminus\tHomo sapiens glyceraldehyde-3-phosphate "
+            "dehydrogenase (GAPDH), transcript variant 7, non-coding RNA",
+            "q0\tNM_002046.8\t100.0\t18\t0\t1e-03\tminus\tHomo sapiens GAPDH, transcript variant 1",
+            "q0\tNM_014364.5\t100.0\t18\t0\t1e-03\tminus\tHomo sapiens glyceraldehyde-3-phosphate "
+            "dehydrogenase, spermatogenic (GAPDHS), mRNA",
+        ]
+        _mock_run(monkeypatch, _Completed(stdout="\n".join(rows)))
+        ((passes, msgs, n),) = check_arms_specificity([(ARM, ["NM_002046.7"])], genes=["GAPDH"])
+        assert passes is False and n == 1 and "NM_014364.5" in msgs[0]  # only GAPDHS is off-target
+
     def test_one_minus_strand_run_for_many_arms(self, monkeypatch, no_cache, blast_present):
         """Arms are antisense: only minus-strand hits can bind. All arms go in one blastn call."""
         calls = []

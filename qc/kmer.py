@@ -44,6 +44,15 @@ class KmerIndex:
             self.add_sequence(tid, seq)
         self._built = True
 
+    def shared_only(self) -> KmerIndex:
+        """Copy keeping only k-mers held under two or more labels. For a query taken from one
+        label's own sequence these are the only k-mers that can count as off-target, so
+        off-target counts are unchanged while the index shrinks to the overlap."""
+        out = KmerIndex(k=self.k)
+        out._index.update((kmer, ids) for kmer, ids in self._index.items() if len(ids) > 1)
+        out._built = True
+        return out
+
     def query(self, sequence: str) -> list[tuple[str, int]]:
         """Return list of (kmer, hit_count) for k-mers in the query sequence.
         hit_count = number of distinct transcripts containing that k-mer.

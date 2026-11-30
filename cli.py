@@ -21,12 +21,27 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from core.pipeline import fetch_sequences_for_genes, run_pipeline, run_variant_pipeline
+from core.pipeline import (
+    build_kmer_index,
+    fetch_sequences_for_genes,
+    run_pipeline,
+    run_variant_pipeline,
+)
 from core.restraints import build_active, load_all_presets
 from core.variants import parse_hgvs_line
-from data.models import Protocol
-from export.csv_export import export_csv, export_tsv
+from data.models import ActiveRestraints, Protocol
+from export.csv_export import export_csv, export_fasta, export_tsv
 from export.idt_export import export_idt_order, parse_barcodes
+from qc.kmer import KmerIndex
+
+# Batch worker processes design one gene each but share the panel's cross-gene k-mers, so a
+# gene designed on its own still sees the others; the parent builds this index once.
+_BATCH_INDEX: KmerIndex | None = None
+
+
+def _init_batch_worker(shared_index: KmerIndex) -> None:
+    global _BATCH_INDEX
+    _BATCH_INDEX = shared_index
 
 
 def _log_stderr(msg: str):
@@ -37,6 +52,16 @@ def _log_stderr(msg: str):
 def _log_stdout(msg: str):
     """Print result to stdout."""
     print(msg, flush=True)
+
+
+def _retry_exit(result) -> int:
+    """0, or 1 after naming the genes that failed to download: the panel is missing them."""
+    if not result.genes_failed:
+        return 0
+    _log_stdout(
+        f"Failed to download, retry before ordering: {', '.join(sorted(result.genes_failed))}"
+    )
+    return 1
 
 
 def _default_preset(protocol: Protocol) -> str:
@@ -140,11 +165,7 @@ def design_subcommand(args) -> int:
         elif output_format == "idt":
             export_idt_order(result.candidates, output_file)
         elif output_format == "fasta":
-            # Simple FASTA export: full_sequence
-            with open(output_file, "w", encoding="utf-8") as f:
-                for i, cand in enumerate(result.candidates):
-                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i + 1}"
-                    f.write(f">{probe_id}\n{cand.full_sequence}\n")
+            export_fasta(result.candidates, output_file)
         else:
             _log_stderr(f"ERROR: Unknown format '{output_format}'")
             return 1
@@ -155,7 +176,7 @@ def design_subcommand(args) -> int:
         _log_stdout(f"Genes not found: {len(result.genes_not_found)}")
         _log_stdout(f"Output saved to: {output_file}")
 
-        return 0
+        return _retry_exit(result)
 
     except Exception as e:
         _log_stderr(f"ERROR: {str(e)}")
@@ -263,10 +284,7 @@ def variant_subcommand(args) -> int:
         elif output_format == "idt":
             export_idt_order(result.candidates, output_file)
         elif output_format == "fasta":
-            with open(output_file, "w", encoding="utf-8") as f:
-                for i, cand in enumerate(result.candidates):
-                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i + 1}"
-                    f.write(f">{probe_id}\n{cand.full_sequence}\n")
+            export_fasta(result.candidates, output_file)
         else:
             _log_stderr(f"ERROR: Unknown format '{output_format}'")
             return 1
@@ -275,7 +293,7 @@ def variant_subcommand(args) -> int:
         _log_stdout(f"Designed {len(result.candidates)} probe(s)")
         _log_stdout(f"Output saved to: {output_file}")
 
-        return 0
+        return _retry_exit(result)
 
     except Exception as e:
         _log_stderr(f"ERROR: {str(e)}")
@@ -292,8 +310,7 @@ def _design_single_gene_worker(
     transcript_source: str,
     local_fasta_path: str,
     run_blast: bool,
-    preset_name: str,
-    json_config: str,
+    active: ActiveRestraints,
     output_dir: Path,
     output_format: str,
     isoform_seqs: dict[str, str],
@@ -308,31 +325,13 @@ def _design_single_gene_worker(
         transcript_source: Transcript source
         local_fasta_path: Path to local FASTA (if applicable)
         run_blast: Whether to run BLAST
-        preset_name: Preset name
-        json_config: Path to JSON config (or None)
+        active: Preset plus JSON overrides, built once by the parent
         output_dir: Output directory
         output_format: Export format (csv, tsv, etc.)
 
     Returns:
         Tuple of (gene, success)
     """
-    # Load preset and build active restraints
-    presets = load_all_presets()
-    if preset_name not in presets:
-        print(f"[{gene}] ERROR: Preset '{preset_name}' not found", file=sys.stderr)
-        return (gene, False)
-
-    preset = presets[preset_name]
-    overrides = {}
-    if json_config:
-        try:
-            overrides = json.loads(Path(json_config).read_text())
-        except Exception as e:
-            print(f"[{gene}] ERROR: Failed to load JSON config: {e}", file=sys.stderr)
-            return (gene, False)
-
-    active = build_active(preset, overrides=overrides)
-
     # Run pipeline for single gene
     try:
         result = run_pipeline(
@@ -346,6 +345,7 @@ def _design_single_gene_worker(
             isoform_sequences={gene: isoform_seqs},
             lbar_map=lbar_map,
             on_progress=lambda msg: print(f"[{gene}] {msg}", file=sys.stderr),
+            kmer_index=_BATCH_INDEX,
         )
 
         if not result.success:
@@ -365,10 +365,7 @@ def _design_single_gene_worker(
         elif output_format == "idt":
             export_idt_order(result.candidates, output_file)
         elif output_format == "fasta":
-            with open(output_file, "w", encoding="utf-8") as f:
-                for i, cand in enumerate(result.candidates):
-                    probe_id = f"{cand.target.gene_symbol}_{cand.lbar_id}_{i + 1}"
-                    f.write(f">{probe_id}\n{cand.full_sequence}\n")
+            export_fasta(result.candidates, output_file)
 
         print(
             f"[{gene}] Designed {len(result.candidates)} probe(s), saved to {output_file}",
@@ -441,6 +438,15 @@ def batch_subcommand(args) -> int:
         _log_stderr(f"Available presets: {', '.join(sorted(presets.keys()))}")
         return 1
 
+    overrides = {}
+    if json_config:
+        try:
+            overrides = json.loads(Path(json_config).read_text())
+        except (OSError, json.JSONDecodeError) as e:
+            _log_stderr(f"ERROR: Failed to load JSON config: {e}")
+            return 1
+    active = build_active(presets[preset_name], overrides=overrides)
+
     try:
         lbar_map = _load_barcodes(args.barcodes)
     except (OSError, ValueError) as e:
@@ -449,14 +455,21 @@ def batch_subcommand(args) -> int:
 
     # Fetch every gene here, one at a time: parallel workers would each call NCBI
     # and together exceed its 3 requests/second limit.
-    all_seqs, _, failed_genes = fetch_sequences_for_genes(
+    fetched = fetch_sequences_for_genes(
         genes, species, transcript_source, local_fasta_path, on_progress=_log_stderr
     )
-    failed_genes = list(failed_genes)
+    all_seqs = fetched.sequences
+    # not found, and failed to download (rate limit, network): both are missing from the panel
+    failed_genes = fetched.not_found + sorted(fetched.failed)
     success_count = 0
+    # A gene's arms can only hit k-mers that another gene also holds, so the workers get just
+    # those: the full index costs ~310 bytes per k-mer, once per worker process.
+    shared = build_kmer_index(all_seqs, active.get("kmer_size")).shared_only()
 
     try:
-        with ProcessPoolExecutor(max_workers=parallel) as executor:
+        with ProcessPoolExecutor(
+            max_workers=parallel, initializer=_init_batch_worker, initargs=(shared,)
+        ) as executor:
             futures = {
                 executor.submit(
                     _design_single_gene_worker,
@@ -466,8 +479,7 @@ def batch_subcommand(args) -> int:
                     transcript_source,
                     local_fasta_path,
                     run_blast,
-                    preset_name,
-                    json_config,
+                    active,
                     output_dir,
                     output_format,
                     all_seqs[gene],

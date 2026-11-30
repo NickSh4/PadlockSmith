@@ -7,7 +7,7 @@ from pathlib import Path
 
 from nicegui import ui
 
-from core.restraints import load_all_presets
+from core.restraints import build_active, load_all_presets
 from data import project_store as store
 
 from .layout import page_shell, primary, title
@@ -19,17 +19,17 @@ import padlock_qc  # noqa: E402  (standalone script, kept importable)
 SEVERITY = {"BLOCKER": "red", "WARNING": "amber", "INFO": ""}
 
 
-def _spec(preset) -> dict:
+def _spec(r) -> dict:
     # Tm and GC were already enforced by the designer at the panel's real buffer and on the
     # whole target; the standalone tool's 50 mM per-arm checks would only add false alarms.
     return dict(
-        rn=1 if preset.protocol.value in ("KOD", "T4RNL2") else 0,
+        rn=1 if r.protocol.value in ("KOD", "T4RNL2") else 0,
         tm=(-1e9, 1e9),
         dtm=1e9,
         gc=(0.0, 1.0),
-        arm=(preset.arm_length_min, preset.arm_length_max),
-        hp=preset.homopolymer_max,
-        total=(preset.total_probe_length_min, preset.total_probe_length_max),
+        arm=(r.arm_length_min, r.arm_length_max),
+        hp=r.homopolymer_max,
+        total=(r.total_probe_length_min, r.total_probe_length_max),
     )
 
 
@@ -65,9 +65,9 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
             )
         # each probe is checked against its own stored target window (keyed by its unique id)
         targets = {p["id"]: p["probe"].target.mrna_sequence for p in group}
-        findings += padlock_qc.check(
-            rows, proto, targets=targets, spec=_spec(presets[preset_id(proto)])
-        )
+        # the panel's own settings, as designed with: a wider arm range must not read as an error
+        profile = build_active(presets[preset_id(proto)], meta["overrides"].get(panel, {})).profile
+        findings += padlock_qc.check(rows, proto, targets=targets, spec=_spec(profile))
         unchecked = sum(p["probe"].qc_report.blast_pass is None for p in group)
         if unchecked:  # the k-mer filter only compares the panel's own transcripts
             findings.append(

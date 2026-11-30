@@ -104,6 +104,76 @@ def test_cli_default_preset_exists():
         assert _default_preset(p) in presets
 
 
+def test_cli_names_genes_that_failed_to_download(tmp_path, monkeypatch, capsys):
+    """REGRESSION: `design` exited 0 without naming a rate-limited gene, and `batch` left it
+    out of its failed list, so a script could order a panel that silently lacked it."""
+    import cli
+    from core.pipeline import FetchOutcome, PipelineResult
+
+    monkeypatch.setattr(
+        cli,
+        "run_pipeline",
+        lambda **k: PipelineResult(genes_found=["KRAS"], genes_failed={"EGFR": "rate limited"}),
+    )
+    out = tmp_path / "p.csv"
+    monkeypatch.setattr(
+        sys, "argv", ["cli", "design", "--genes", "KRAS,EGFR", "--output", str(out)]
+    )
+    assert cli.main() == 1 and "EGFR" in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        cli,
+        "fetch_sequences_for_genes",
+        lambda *a, **k: FetchOutcome(failed={"EGFR": "rate limited"}),
+    )
+    (tmp_path / "genes.txt").write_text("EGFR\n", encoding="utf-8")
+    argv = [
+        "cli",
+        "batch",
+        "--gene-list",
+        str(tmp_path / "genes.txt"),
+        "--output-dir",
+        str(tmp_path),
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert cli.main() == 1 and "Failed genes: EGFR" in capsys.readouterr().out
+
+
+def test_batch_worker_checks_kmers_against_the_other_genes(tmp_path, monkeypatch):
+    """REGRESSION: each batch worker indexed only its own gene, so arms shared with another
+    gene of the batch passed the k-mer filter that the normal design run would flag."""
+    import csv
+
+    import cli
+    from core.pipeline import build_kmer_index
+
+    rng = random.Random(3)
+    seq = "".join(rng.choice("ACGT") for _ in range(1500))
+    alone = "".join(rng.choice("ACGT") for _ in range(1500))
+    full = build_kmer_index({"A": {"TA": seq}, "B": {"TB": seq}, "C": {"TC": alone}}, 15)
+    shared = full.shared_only()  # B carries every arm of A; C shares nothing
+    assert 0 < shared.num_kmers < full.num_kmers
+    monkeypatch.setattr(cli, "_BATCH_INDEX", None)  # restored after the test
+    cli._init_batch_worker(shared)
+    # SCRINSHOT's 20-23 nt arms hold 6-9 15-mers, enough to exceed kmer_max_hits=3
+    gene, ok = cli._design_single_gene_worker(
+        "A",
+        "Homo sapiens",
+        Protocol.SCRINSHOT,
+        "NCBI",
+        "",
+        False,
+        build_active(load_all_presets()["scrinshot_sop_default"]),
+        tmp_path,
+        "csv",
+        {"TA": seq},
+        {},
+    )
+    with open(tmp_path / "A.csv", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert ok and rows and {r["kmer_pass"] for r in rows} == {"False"}
+
+
 def test_load_barcodes(tmp_path):
     f = tmp_path / "bc.csv"
     f.write_text("gene,barcode\nKRAS,acgtacgt\n", encoding="utf-8")
