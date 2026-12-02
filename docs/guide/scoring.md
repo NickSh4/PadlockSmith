@@ -124,11 +124,17 @@ This is a fast prefilter that catches obvious off-target problems without requir
 
 ### BLAST Specificity
 
-When `--blast` is enabled, each probe arm is BLASTed against the RefSeq mRNA database:
+When `--blast` is enabled, each probe's whole binding site (5′ arm, rN, 3′ arm) is BLASTed
+against the RefSeq mRNA database as one query:
 
 - Identity threshold: 85%
 - Minimum aligned length: 15 nt
-- Arms with hits to non-target genes are flagged
+- A hit to another gene is flagged only if it covers at least 10 nt of **both** arms
+  (`blast_min_arm_overlap`): a padlock circularises only where both arms bind
+
+On 21 real GAPDH, EGFR and KRAS sites, BLASTing each 15-nt arm on its own failed 12 of them
+on exact matches to one arm, and missed any match with a single mismatch. The whole-site
+check failed 4 of them, one being the GAPDHS paralog (92% over 26 nt).
 
 BLAST QC is slower but more thorough than k-mer filtering. Both checks contribute to the specificity sub-score.
 

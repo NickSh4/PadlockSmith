@@ -229,6 +229,19 @@ class TestRunPipeline:
         res = run_pipeline(["ACTB"], _active(), Protocol.KOD)
         assert res.has_retryable_failures is False
 
+    def test_gene_progress_is_reported_before_each_gene(self, patch_adapter):
+        patch_adapter(
+            MockAdapter({g: {"NM_1": _synthetic_mrna()} for g in ("ACTB", "TP53", "GAPDH")})
+        )
+        calls: list[tuple[int, int]] = []
+        run_pipeline(
+            ["ACTB", "TP53", "GAPDH"],
+            _active(),
+            Protocol.KOD,
+            on_gene_progress=lambda i, n: calls.append((i, n)),
+        )
+        assert calls == [(0, 3), (1, 3), (2, 3)]
+
     def test_all_genes_unresolved_aborts_gracefully(self, patch_adapter):
         patch_adapter(MockAdapter({}))
         res = run_pipeline(["GHOST"], _active(), Protocol.KOD)

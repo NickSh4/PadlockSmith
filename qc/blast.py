@@ -41,6 +41,8 @@ class BlastHit:
     evalue: float
     strand: str
     title: str = ""  # stitle: carries the gene symbol, e.g. "... (GAPDH), mRNA"
+    qstart: int = 0  # 1-based span of the query the hit covers
+    qend: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -51,6 +53,8 @@ class BlastHit:
             "evalue": self.evalue,
             "strand": self.strand,
             "title": self.title,
+            "qstart": self.qstart,
+            "qend": self.qend,
         }
 
     @classmethod
@@ -90,7 +94,7 @@ def run_blast_many(
     stamp = _db_stamp(db)
     keys = {
         q: make_cache_key(
-            q, db, stamp, "minus", "stitle", str(identity_threshold), str(min_aligned)
+            q, db, stamp, "minus", "stitle", "qpos", str(identity_threshold), str(min_aligned)
         )
         for q in seqs
     }
@@ -128,7 +132,7 @@ def run_blast_many(
             "-db",
             db,
             "-outfmt",
-            "6 qseqid sseqid pident length mismatch evalue sstrand stitle",
+            "6 qseqid sseqid pident length mismatch evalue sstrand stitle qstart qend",
             "-strand",
             "minus",
             "-dust",
@@ -172,6 +176,8 @@ def run_blast_many(
                     evalue=float(parts[5]),
                     strand=parts[6],
                     title=parts[7] if len(parts) > 7 else "",
+                    qstart=int(parts[8]) if len(parts) > 9 else 0,
+                    qend=int(parts[9]) if len(parts) > 9 else 0,
                 )
             except (ValueError, IndexError):
                 # A single malformed row shouldn't sink the whole result set,
@@ -219,6 +225,15 @@ def _names_gene(title: str, gene: str) -> bool:
     return re.search(rf"\({g}\)|gene_symbol:{g}(\s|$)", t) is not None
 
 
+def _covers_both_arms(h: BlastHit, span: tuple[int, int], need: int) -> bool:
+    """True when the hit covers `need` nt of the query on each side of the junction.
+    span = (end of the first arm, start of the second), 0-based, so an rN between them
+    counts for neither arm."""
+    first = min(h.qend, span[0]) - h.qstart + 1
+    second = h.qend - max(h.qstart, span[1] + 1) + 1
+    return min(first, second) >= need
+
+
 def check_arms_specificity(
     arms: Sequence[tuple[str, str | Iterable[str]]],
     identity_threshold: float = 85.0,
@@ -226,11 +241,17 @@ def check_arms_specificity(
     databases: list[str] | None = None,
     use_cache: bool = True,
     genes: Sequence[str] | None = None,
+    spans: Sequence[tuple[int, int]] | None = None,
+    min_arm_overlap: int = 0,
 ) -> list[tuple[bool | None, list[str], int]]:
-    """check_arm_specificity for many (arm, own transcript IDs) pairs, one blastn run per DB.
+    """check_arm_specificity for many (query, own transcript IDs) pairs, one blastn run per DB.
 
-    `genes` (one per arm) also counts hits whose title names that gene as on-target: the
+    `genes` (one per query) also counts hits whose title names that gene as on-target: the
     design fetches mRNA only, so the gene's own non-coding records (NR_) are not in its IDs.
+
+    `spans` (one per query) marks a whole padlock site, arm + rN + arm: a hit is then an
+    off-target only if it covers `min_arm_overlap` nt of both arms, since a padlock only
+    circularises where both arms bind.
     """
     if not blast_available():
         return [
@@ -246,6 +267,7 @@ def check_arms_specificity(
         ]
     own = [{_accession(i) for i in ([ids] if isinstance(ids, str) else ids)} for _, ids in arms]
     arm_genes = list(genes) if genes else [""] * len(arms)
+    arm_spans = list(spans) if spans else [None] * len(arms)
     results: list[list] = [[True, [], 0] for _ in arms]
     for db in databases or ["refseq_mrna"]:
         try:
@@ -263,11 +285,13 @@ def check_arms_specificity(
                 r[1].append(f"BLAST FAILED on {db}: {e}; specificity UNKNOWN")
                 r[0] = None
             continue
-        for (arm, _), ids, gene, r in zip(arms, own, arm_genes, results):
+        for (arm, _), ids, gene, span, r in zip(arms, own, arm_genes, arm_spans, results):
             off = [
                 h
                 for h in hits[arm]
-                if _accession(h.subject_id) not in ids and not (gene and _names_gene(h.title, gene))
+                if _accession(h.subject_id) not in ids
+                and not (gene and _names_gene(h.title, gene))
+                and (span is None or _covers_both_arms(h, span, min_arm_overlap))
             ]
             r[2] += len(off)
             if off and r[0] is not None:

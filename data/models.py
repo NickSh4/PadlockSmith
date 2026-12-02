@@ -208,8 +208,7 @@ class QCReport:
     kmer_hits_arm5: int = 0
     kmer_hits_arm3: int = 0
     blast_pass: bool | None = None
-    blast_hits_arm5: int = 0
-    blast_hits_arm3: int = 0
+    blast_hits: int = 0  # off-targets of the whole site, both arms together
     hairpin_pass: bool | None = None
     hairpin_dg: float = 0.0
     results: list[QCResult] = field(default_factory=list)
@@ -369,6 +368,9 @@ class RestraintsProfile:
     # BLAST QC
     blast_identity_threshold: float = 85.0
     blast_min_aligned_length: int = 15
+    # A hit is an off-target only if it covers this many nt of BOTH arms: a padlock
+    # circularises only where both arms bind (whole-site BLAST, see _stage_blast_qc)
+    blast_min_arm_overlap: int = 10
     blast_databases: list[str] = field(default_factory=lambda: ["refseq_mrna"])
 
     # Structure QC
@@ -535,8 +537,6 @@ class ProbeCandidate:
     qc_report: QCReport = field(default_factory=QCReport)
 
     # Legacy QC (kept for backward compat)
-    blast_arm5_pass: bool | None = None
-    blast_arm3_pass: bool | None = None
     hairpin_dg: float | None = None
     qc_errors: list[str] = field(default_factory=list)
     qc_warnings: list[str] = field(default_factory=list)

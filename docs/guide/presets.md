@@ -50,6 +50,7 @@ When you run `--protocol KOD`, the corresponding SOP default preset is loaded au
 |-----------|------|---------|-------------|
 | `blast_identity_threshold` | float | 85.0 | BLAST identity cutoff (%) |
 | `blast_min_aligned_length` | int | 15 | Minimum BLAST alignment length (nt) |
+| `blast_min_arm_overlap` | int | 10 | nt of each arm a hit must cover to count as an off-target |
 | `blast_databases` | list | `["refseq_mrna","genome"]` | BLAST databases to search |
 | `hairpin_dg_threshold` | float | -5.0 | Hairpin ΔG cutoff (kcal/mol) |
 | `target_structure_dg_threshold` | float | -30.0 | Target structure ΔG cutoff |

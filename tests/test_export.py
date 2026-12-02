@@ -18,7 +18,7 @@ from data.models import (
     QCReport,
 )
 from export.csv_export import COLUMNS, export_csv, export_tsv
-from export.idt_export import export_idt_order
+from export.idt_export import barcode_problems, closest_pair, export_idt_order
 
 # One barcode per gene: the IDT export refuses two probes that share one, because
 # their signals could not be told apart after synthesis.
@@ -77,8 +77,7 @@ def _make_test_candidate(protocol=Protocol.KOD, gene="KRAS", lbar_seq=None):
             kmer_hits_arm5=0,
             kmer_hits_arm3=0,
             blast_pass=True,
-            blast_hits_arm5=0,
-            blast_hits_arm3=0,
+            blast_hits=0,
             hairpin_pass=True,
             hairpin_dg=-2.5,
         ),
@@ -446,3 +445,34 @@ class TestIDTExport:
                 reader = csv.DictReader(f)
                 rows = list(reader)
                 assert len(rows) == 0, "Empty candidate list should have no data rows"
+
+
+def test_barcode_problems_each_kind():
+    got = barcode_problems(
+        [
+            ("A", "ACGTACGTAC"),
+            ("B", ""),
+            ("C", "ACGTNCGTAC"),
+            ("D", "ACGTACGT"),
+            ("E", "ACGTACGTAC"),
+            ("F", "TTTTTTTTTT"),
+        ]
+    )
+    assert got["B"] == "Empty"
+    assert got["C"] == "Only A, C, G, T allowed"
+    assert got["D"] == "Length 8, others 10"
+    assert got["A"] == "Duplicate of E"
+    assert got["E"] == "Duplicate of A"
+    assert got["F"] == ""
+
+
+def test_barcode_problems_empty_input():
+    assert barcode_problems([]) == {}
+    assert barcode_problems([("A", "")]) == {"A": "Empty"}
+
+
+def test_closest_pair():
+    seqs = {"A": "AAAA", "B": "AAAT", "C": "TTTT", "D": "", "E": "AA"}
+    assert closest_pair(seqs) == (1, "A", "B")
+    assert closest_pair({"A": "AAAA"}) is None
+    assert closest_pair({"A": "AAAA", "B": "AA", "C": ""}) is None

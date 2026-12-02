@@ -186,19 +186,26 @@ def render():
               <q-menu auto-close><q-list dense style="min-width:170px">{MENU}</q-list></q-menu>
             </q-btn></q-td>""",
         )
-        empty = ui.html(
-            '<div class="pl-box" style="margin-top:12px">No panels match. '
-            "Start one with <b>New panel</b>.</div>"
-        )
+        empty = ui.html("")
 
         def refresh(_e=None):
-            live = [p for p in store.list_projects() if not p.get("archived")]
+            everything = store.list_projects()
+            live = [p for p in everything if not p.get("archived")]
             counts.set_text(
                 f"{len(live)} panel{'s' if len(live) != 1 else ''} · "
                 f"{sum(p['n_probes'] for p in live)} probes"
             )
             r = rows()
             table.update_rows(r)
+            empty.set_content(
+                '<div class="pl-box" style="margin-top:12px">'
+                + (
+                    "No panels yet. Start one with <b>New panel</b>."
+                    if not everything
+                    else "No panels match the filters."
+                )
+                + "</div>"
+            )
             empty.set_visibility(not r)
 
         refresh()

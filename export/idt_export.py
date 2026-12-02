@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import re
+from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 from data.models import ProbeCandidate, Protocol
@@ -44,6 +46,45 @@ def parse_barcodes(lines) -> dict[str, str]:
         barcodes[name] = seq
         owner[seq] = name
     return barcodes
+
+
+def barcode_problems(rows: list[tuple[str, str]]) -> dict[str, str]:
+    """Name -> problem text ("" when fine) for (name, stripped upper-case sequence) rows.
+
+    "Empty" is only a warning (the row is simply not saved); every other non-empty
+    message is an error. Checked in the order Empty, alphabet, length, duplicate, so a
+    row shows the first thing to fix.
+    """
+    lengths = Counter(len(s) for _, s in rows if s)
+    common = lengths.most_common(1)[0][0] if lengths else 0
+    out: dict[str, str] = {}
+    for name, seq in rows:
+        if not seq:
+            out[name] = "Empty"
+        elif set(seq) - set("ACGT"):
+            out[name] = "Only A, C, G, T allowed"
+        elif len(seq) != common:
+            out[name] = f"Length {len(seq)}, others {common}"
+        else:
+            # Both twins are flagged; otherwise the first owner reads OK beside its copy.
+            other = next((n for n, s in rows if s == seq and n != name), "")
+            out[name] = f"Duplicate of {other}" if other else ""
+    return out
+
+
+def closest_pair(seqs: dict[str, str]) -> tuple[int, str, str] | None:
+    """Smallest Hamming distance between equal-length non-empty barcodes, with names.
+
+    One mismatch can decode as the wrong gene, so the UI surfaces this.
+    """
+    best: tuple[int, str, str] | None = None
+    for (a, sa), (b, sb) in combinations([(n, s) for n, s in seqs.items() if s], 2):
+        if len(sa) != len(sb):
+            continue
+        d = sum(x != y for x, y in zip(sa, sb, strict=True))
+        if best is None or d < best[0]:
+            best = (d, a, b)
+    return best
 
 
 def check_barcodes(candidates: list[ProbeCandidate]) -> None:

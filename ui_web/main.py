@@ -19,7 +19,6 @@ from . import (
     page_presets,
     page_project,
     page_projects,
-    page_qc,
 )
 from .palette import build_global_css
 
@@ -61,7 +60,6 @@ def register_routes(theme_mode: str = "dark") -> None:
         ("/presets", page_presets),
         ("/anchors", page_anchors),
         ("/barcodes", page_barcodes),
-        ("/qc", page_qc),
     ]:
         ui.page(path)(simple(module))
 

@@ -99,13 +99,15 @@ def test_export_writes_per_panel_and_freezes_idt_revision(candidates):
     slug = store.new_project("Cortex", {"expression": "T4RNL2"})
     store.merge_design(slug, candidates, {"expression"})
     assert "No barcode" in store.export_project(slug, "idt")[0]  # N barcodes are refused
+    lines, errors = store.export_with_errors(slug, "idt")
+    assert errors == lines  # a refusal is reported as a failure, not just a line
     assert store.load_meta(slug)["ordered_revision"] is None
     probes = store.load_probes(slug)
     for p in probes:
         p["probe"].lbar_seq = "ACGT" * 5
     store.save_probes(slug, probes)
-    lines = store.export_project(slug, "idt")
-    assert "probes" in lines[0]
+    lines, errors = store.export_with_errors(slug, "idt")
+    assert "probes" in lines[0] and errors == []
     meta = store.load_meta(slug)
     assert meta["ordered_revision"] == meta["revision"]
     assert [p.name for p in store.exports(slug)] == [f"r{meta['revision']}_expression_idt.csv"]
@@ -125,6 +127,21 @@ def test_probe_qc_has_no_false_blockers(candidates):
     assert not [f for f in findings if f[0] == "BLOCKER"]
     # designed without BLAST, so the panel is flagged as checked against itself only
     assert any(f[0] == "WARNING" and "BLAST not run" in f[2] for f in findings)
+
+
+def test_probe_qc_blocks_unbarcoded_probes(candidates):
+    from ui_web.page_qc import run_qc
+
+    slug = store.new_project("Bare", {"expression": "T4RNL2"})
+    store.merge_design(slug, candidates, {"expression"})
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "NNNNNNNN"
+    store.save_probes(slug, probes)
+    hits = [f for f in run_qc(slug) if "No barcode assigned" in f[2]]
+    assert [(h[0], h[1]) for h in hits] == [
+        ("BLOCKER", f"Expression panel: {len(probes)} probe(s)")
+    ]
 
 
 def test_probe_qc_uses_the_panels_own_arm_range():
@@ -160,8 +177,11 @@ def test_pool_that_does_not_fit_still_writes_the_order_form(candidates):
     store.save_meta(slug, meta)
     lines = store.export_project(slug, "plate")
     rev = store.load_meta(slug)["revision"]
-    assert "no pooling sheet" in lines[0]
-    assert {p.name for p in store.exports(slug)} == {f"r{rev}_expression_plate_order.csv"}
+    assert "no pooling sheet" in lines[1]
+    assert {p.name for p in store.exports(slug)} == {
+        f"r{rev}_expression_plate_order.csv",
+        f"r{rev}_expression_plate_order_header.txt",
+    }
     assert store.load_meta(slug)["ordered_revision"] == rev
 
 
@@ -178,6 +198,7 @@ def test_plate_export_and_diff_since_order(candidates):
     rev = store.load_meta(slug)["revision"]
     assert {p.name for p in store.exports(slug)} == {
         f"r{rev}_expression_plate_order.csv",
+        f"r{rev}_expression_plate_order_header.txt",
         f"r{rev}_expression_pooling.csv",
     }
     import csv
@@ -186,10 +207,11 @@ def test_plate_export_and_diff_since_order(candidates):
         store.root() / slug / "exports" / f"r{rev}_expression_plate_order.csv", encoding="utf-8-sig"
     ) as f:
         table = list(csv.reader(f))
-    assert table[0][:4] == ["Plate Name", "Well Position", "Sequence Name", "Sequence"]
+    assert table[0][:4] == ["Plate Name(s)", "Well Position", "Sequence Name", "Sequence"]
+    assert len(table) == 1 + 288 and table[-1][2:4] == ["EMPTY", "EMPTY"]
     assert (
         table[1][:2] == [f"{slug}_expression plate 1", "A1"]
-        and table[1][4] == "4 nmole Ultramer DNA Plate Oligo"
+        and table[1][4] == "200 picomole Ultramer DNA Plate Oligo"
     )
     assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}
 
@@ -202,6 +224,43 @@ def test_plate_export_and_diff_since_order(candidates):
     diff = store.order_diff(slug)
     assert diff["changed"] == {first["id"]: ["lbar_seq"]} and diff["removed"] == [removed["id"]]
     assert n >= 2
+
+
+def test_all_panels_go_on_one_plate_order(candidates):
+    """IDT's 288-oligo minimum is per order, so two panels padded apart pay for it twice."""
+    slug = store.new_project("Two", {"expression": "T4RNL2", "mutation": "KOD"})
+    store.merge_design(
+        slug,
+        [("expression", c) for c in candidates[:3]] + [("mutation", c) for c in candidates[3:5]],
+        {"expression", "mutation"},
+    )
+    probes = store.load_probes(slug)
+    for p in probes:
+        p["probe"].lbar_seq = "ACGT" * 5
+    store.save_probes(slug, probes)
+    n = {
+        k: sum(p["panel"] == k and p["probe"].passes_qc for p in probes)
+        for k in ("expression", "mutation")
+    }
+    lines = store.export_project(slug, "plate")
+    rev = store.load_meta(slug)["revision"]
+    order = f"r{rev}_expression-mutation_plate_order"
+    assert {p.name for p in store.exports(slug)} == {
+        f"{order}.csv",
+        f"{order}_header.txt",
+        f"r{rev}_expression_pooling.csv",
+        f"r{rev}_mutation_pooling.csv",
+    }
+    import csv
+
+    with open(store.root() / slug / "exports" / f"{order}.csv", encoding="utf-8-sig") as f:
+        table = list(csv.reader(f))[1:]
+    named = [r[2] for r in table if r[2] != "EMPTY"]
+    assert len(table) == 288 and len(named) == len(set(named)) == sum(n.values())
+    assert table[0][0] == f"{slug}_expression-mutation plate 1"
+    assert lines[0].startswith(f"Plate order: {sum(n.values())} probes")
+    assert [line.split(":")[0] for line in lines[1:]] == ["Expression panel", "Mutation panel"]
+    assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}
 
 
 def test_plate_cost_uses_entered_prices(candidates):
@@ -230,3 +289,26 @@ def test_diff_ignores_probes_left_out_of_a_passing_only_order(candidates):
         slug, [probes[1]["id"]], "locked"
     )  # raises the revision, changes nothing ordered
     assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}
+
+
+def test_junction_pos_indexes_the_stored_transcript(tmp_path):
+    """Isoforms with different 5' ends put the shared region away from 0 in the first one."""
+    from core.sequence import reverse_complement
+
+    rng = random.Random(11)
+    core_seq = "".join(rng.choice("ACGT") for _ in range(900))
+    t1 = "".join(rng.choice("ACGT") for _ in range(120)) + core_seq
+    t2 = "".join(rng.choice("ACGT") for _ in range(15)) + core_seq
+    p = load_all_presets()["t4rnl2_sop_default"]
+    cands = run_pipeline(
+        ["G"], build_active(p), Protocol.T4RNL2, isoform_sequences={"G": {"T1": t1, "T2": t2}}
+    ).candidates
+    assert cands and all(c.target.target_start >= 100 for c in cands)
+    slug = store.new_project("Iso", {"expression": "T4RNL2"})
+    store.merge_design(slug, cands, {"expression"})
+    for entry in store.load_probes(slug):
+        c = entry["probe"]
+        seq, j = c.target.mrna_sequence, c.junction_pos
+        assert seq == {"T1": t1, "T2": t2}[c.target.transcript_id]
+        assert reverse_complement(c.arm3) == seq[j - len(c.arm3) : j]
+        assert reverse_complement(c.arm5) == seq[j + 1 : j + 1 + len(c.arm5)]

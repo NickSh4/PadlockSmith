@@ -16,9 +16,8 @@ NAV = [
         "Workspace",
         [
             ("/", "folder_copy", "Projects"),
-            ("/new", "biotech", "New design"),
+            ("/new", "biotech", "New panel"),
             ("/barcodes", "qr_code_2", "Barcodes"),
-            ("/qc", "verified", "Probe QC"),
         ],
     ),
     ("Library", [("/presets", "tune", "Presets"), ("/anchors", "anchor", "Anchors")]),

@@ -31,6 +31,7 @@
   "t4rnl2_rna_tail_max": 3,
   "blast_identity_threshold": 85.0,
   "blast_min_aligned_length": 15,
+  "blast_min_arm_overlap": 10,
   "blast_databases": ["refseq_mrna"],
   "hairpin_dg_threshold": -5.0,
   "target_structure_dg_threshold": -30.0,

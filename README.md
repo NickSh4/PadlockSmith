@@ -15,7 +15,7 @@ Padlock Probe Designer automates the design of padlock (molecular inversion) pro
 - **Probe tiling**: Candidate junctions are walked across the entire designable region, then thinned by a greedy non-overlap selector so probes are spread along the transcript rather than clustered
 - **Composite scoring**: Five sub-scores (Tm balance, GC content, arm length symmetry, homopolymer penalty, specificity) combined with configurable weights
 - **Nearest-neighbor Tm**: SantaLucia (1998), Sugimoto (1995), and Owczarzy (2008) salt correction models
-- **Off-target QC**: K-mer uniqueness prefilter, BLAST arm-specificity checking, secondary structure ΔG estimation
+- **Off-target QC**: K-mer uniqueness prefilter, BLAST of each probe's whole binding site (both arms must match), secondary structure ΔG estimation
 - **10 species**: Human, mouse, rat, zebrafish, fruit fly, chicken, pig, macaque, nematode, and frog with genome builds and housekeeping gene sets
 - **Multiple transcript sources**: NCBI RefSeq, Ensembl REST API, or local FASTA files
 - **Batch mode**: Parallel processing for large gene panels

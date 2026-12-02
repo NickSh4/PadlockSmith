@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import threading
+import time
 
 from core.genotyping import run_genotyping
 from core.pipeline import run_pipeline, run_variant_pipeline
@@ -12,12 +14,15 @@ from data import project_store as store
 from data.models import SPECIES_REGISTRY, Protocol
 from qc.blast import source_mismatch
 
+_PANEL_RE = re.compile(r"── (\w+) panel")
+_STEP_RE = re.compile(r"Step (\d+)/(\d+): (.+)")
+
 
 def preset_id(protocol: Protocol | str) -> str:
     return f"{Protocol(protocol).value.lower()}_sop_default"
 
 
-def design_project(slug: str, log, cancel: threading.Event) -> None:
+def design_project(slug: str, log, cancel: threading.Event, on_gene=None) -> None:
     """Run every panel of the project and merge the probes (locked probes survive)."""
     meta = store.load_meta(slug)
     presets = load_all_presets()
@@ -28,6 +33,7 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
         lbar_map=meta["barcodes"],
         genome_build=getattr(SPECIES_REGISTRY.get(meta["species"]), "genome_build", "GRCh38"),
         on_progress=log,
+        on_gene_progress=on_gene,
         cancel_event=cancel,
     )
     blast = meta.get("blast") or {}
@@ -41,7 +47,9 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
         if blast_on:
             overrides = {**overrides, "blast_databases": [blast["db"]]}
         active = build_active(presets[preset_id(proto)], overrides)
+        banner = f"── {panel.capitalize()} panel · {proto.value} ──"
         if panel == "genotyping" and meta.get("genotyping_genes"):
+            log(banner)
             if blast_on:
                 log("BLAST skipped for genotyping: the arms target the other species by design")
             cands, notes, nf, fl = run_genotyping(
@@ -63,8 +71,10 @@ def design_project(slug: str, log, cancel: threading.Event) -> None:
             failed.update(fl)
             continue
         if panel == "expression" and meta["genes"]:
+            log(banner)
             result = run_pipeline(meta["genes"], active, proto, run_blast=blast_on, **common)
         elif panel == "mutation" and meta["variants"]:
+            log(banner)
             variants, _ = parse_hgvs_batch("\n".join(meta["variants"]))
             for v in variants:
                 v.generate_wt = meta["generate_wt"]
@@ -95,6 +105,8 @@ class Runner:
         self.lines: list[str] = []
         self.slug: str | None = None
         self.error: str | None = None
+        self.started = 0.0
+        self.genes: tuple[int, int] | None = None
         self._thread: threading.Thread | None = None
         self._cancel = threading.Event()
 
@@ -107,10 +119,16 @@ class Runner:
             return False
         self.lines, self.slug, self.error = [], slug, None
         self._cancel = threading.Event()
+        self.started, self.genes = time.monotonic(), None
 
         def target():
             try:
-                design_project(slug, self.lines.append, self._cancel)
+                design_project(
+                    slug,
+                    self.lines.append,
+                    self._cancel,
+                    lambda i, n: setattr(self, "genes", (i + 1, n)),
+                )
             except Exception as e:  # noqa: BLE001 — shown to the user, run state stays consistent
                 self.error = str(e)
                 self.lines.append(f"FAILED: {e}")
@@ -121,6 +139,26 @@ class Runner:
 
     def cancel(self) -> None:
         self._cancel.set()
+
+    def status(self) -> str:
+        """One line for the progress bar: panel, step, gene count, elapsed time."""
+        panel = step = None
+        for line in reversed(self.lines):
+            if step is None and (m := _STEP_RE.search(line)):
+                step = m
+            if m := _PANEL_RE.search(line):  # a step above this belongs to the previous panel
+                panel = f"{m[1].capitalize()} panel"
+                break
+        parts = [panel] if panel else []
+        if step:
+            parts.append(f"Step {step[1]}/{step[2]}: {step[3]}")
+            if step[3].startswith("Fetching") and self.genes:
+                parts.append(f"gene {self.genes[0]} of {self.genes[1]}")
+        if not parts:
+            parts.append("Starting")
+        s = int(time.monotonic() - self.started)
+        parts.append(f"{s // 60}:{s % 60:02d}")
+        return ("Cancelling · " if self._cancel.is_set() else "") + " · ".join(parts)
 
 
 runner = Runner()

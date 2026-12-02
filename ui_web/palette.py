@@ -13,7 +13,7 @@ CSS = """
 <style>
 :root {
   --pl-bg: #1F1F1E; --pl-side: #161615; --pl-card: #262624; --pl-hover: #2A2A28;
-  --pl-text: #ECEBE7; --pl-text-2: #A6A49E; --pl-text-3: #7A7873;
+  --pl-text: #ECEBE7; --pl-text-2: #A6A49E; --pl-text-3: #95938D;
   --pl-line: #2E2D2B; --pl-line-strong: #3A3936; --pl-nav-sel: #2F2E2C;
   --pl-link: #6AAEF5; --pl-fill: #F2F1EC; --pl-on-fill: #1A1A19;
   --pl-blue-bg: #13284A; --pl-blue: #6AAEF5; --pl-purple-bg: #2A2450; --pl-purple: #A99BFF;
@@ -22,7 +22,7 @@ CSS = """
 }
 :root[data-theme='light'] {
   --pl-bg: #FFFFFF; --pl-side: #F7F7F5; --pl-card: #F4F4F1; --pl-hover: #F7F7F5;
-  --pl-text: #1A1A19; --pl-text-2: #5C5B57; --pl-text-3: #8E8C86;
+  --pl-text: #1A1A19; --pl-text-2: #5C5B57; --pl-text-3: #6B6964;
   --pl-line: #ECEBE6; --pl-line-strong: #DCDBD5; --pl-nav-sel: #ECEBE6;
   --pl-link: #2563C9; --pl-fill: #1A1A19; --pl-on-fill: #FFFFFF;
   --pl-blue-bg: #E3EEFC; --pl-blue: #1F5FBF; --pl-purple-bg: #ECE9FD; --pl-purple: #5B47C9;
@@ -61,14 +61,10 @@ a { color: var(--pl-link); }
 .pl-label { font-size: 11px; color: var(--pl-text-3); margin: 14px 0 4px; }
 
 /* cards, banners, logs */
-.pl-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 14px 0 12px; width: 100%; }
-.pl-cards > div { background: var(--pl-card); border-radius: 6px; padding: 8px 10px; }
-.pl-cards span { display: block; font-size: 11px; color: var(--pl-text-3); }
-.pl-cards b { font-size: 16px; font-weight: 500; }
-.pl-cards b small { font-size: 11px; font-weight: 400; color: var(--pl-amber); }
 .pl-box { background: var(--pl-card); border-radius: 6px; padding: 12px 14px; }
 .pl-banner { background: var(--pl-amber-bg); color: var(--pl-amber); border-radius: 6px; padding: 8px 10px;
   font-size: 12px; margin: 10px 0; }
+.pl-banner.red { background: var(--pl-red-bg); color: var(--pl-red); }
 .pl-log { font-family: 'IBM Plex Mono', monospace; font-size: 11px; white-space: pre-wrap;
   background: var(--pl-card); border-radius: 6px; padding: 8px 10px; max-height: 280px; overflow: auto;
   color: var(--pl-text-2); }
@@ -110,6 +106,9 @@ a { color: var(--pl-link); }
 .q-field--outlined .q-field__control { border-radius: 6px; }
 .q-field--outlined .q-field__control:before { border-color: var(--pl-line-strong) !important; }
 .q-field__native, .q-field__input, .q-select__dropdown-icon { color: var(--pl-text) !important; }
+/* Quasar draws placeholders at 70% opacity in the typed-text colour, so they read as values. */
+.q-field__native::placeholder, .q-field__input::placeholder {
+  color: var(--pl-text-3) !important; opacity: 1 !important; font-style: italic; }
 .q-field--dense .q-field__control, .q-field--dense .q-field__marginal { min-height: 30px !important; height: auto; }
 .pl-filter .q-field__control { height: 30px !important; min-height: 30px !important; }
 .pl-filter .q-field__native { font-size: 12px; min-height: 28px !important; padding: 0 !important; }
@@ -125,8 +124,38 @@ a { color: var(--pl-link); }
 .q-expansion-item .q-item { padding: 4px 0 !important; }
 .pl-choice { border: 1px solid var(--pl-line-strong); border-radius: 6px; padding: 10px 12px;
   background: var(--pl-card); cursor: pointer; }
+.pl-choice:focus-visible { outline: 2px solid var(--pl-link); outline-offset: 2px; }
 .pl-choice[data-selected='true'] { border-color: var(--pl-link); background: var(--pl-blue-bg); }
 .q-dialog .q-card { background: var(--pl-card); color: var(--pl-text); border-radius: 8px; }
+/* probe anatomy */
+.pa { font-size: 12px; }
+.pa-bar, .pa-bound { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; white-space: pre;
+  overflow-x: auto; line-height: 1.7; }
+.pa-ruler { color: var(--pl-text-3); font-family: inherit; font-size: 12px; line-height: 1.2; }
+.pa-g { display: inline-block; width: 3ch; }
+.pa-p5 { color: var(--pl-text-3); text-decoration: underline dashed; }
+.pa-arm { color: var(--pl-link); text-decoration: underline solid 2px; }
+.pa-bc { color: var(--pl-purple); background: var(--pl-purple-bg); text-decoration: underline dotted; }
+.pa-bc.pa-unset { color: var(--pl-text-3); background: none; outline: 1px dashed var(--pl-text-3); }
+.pa-anchor { color: var(--pl-grey); background: var(--pl-grey-bg); }
+.pa-rn, .pa-j { font-weight: 700; color: var(--pl-text); outline: 1px solid var(--pl-text-2); }
+.pa-b { box-shadow: inset 1px 0 0 var(--pl-line-strong); }
+.pa-nick { box-shadow: inset 2px 0 0 var(--pl-amber); }
+.pa-label { font-size: 11px; color: var(--pl-text-3); margin: 10px 0 2px; }
+.pa-note { color: var(--pl-text-2); margin: 4px 0 6px; }
+
+/* next-step strip */
+.pl-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 14px 0 12px; width: 100%; }
+.pl-step { background: var(--pl-card); border: 0; border-bottom: 2px solid transparent; border-radius: 6px; padding: 8px 10px;
+  text-align: left; cursor: pointer; font: inherit; color: var(--pl-text); display: flex; flex-direction: column; gap: 2px; }
+.pl-step-l { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--pl-text-3); }
+.pl-step-s { font-size: 13px; color: var(--pl-text); }
+.pl-step[aria-current="step"] { border-bottom-color: var(--pl-link); }
+.pl-step[aria-current="step"] .pl-step-l { font-weight: 600; }
+.pl-step:focus-visible { outline: 2px solid var(--pl-link); outline-offset: 1px; }
+.pl-step.done .q-icon { color: var(--pl-green); }
+.pl-step.blocked .q-icon { color: var(--pl-red); }
+.pl-step.todo .q-icon { color: var(--pl-text-3); }
 </style>
 """
 

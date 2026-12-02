@@ -1,4 +1,4 @@
-"""New design — name the panel and fix each panel's protocol. Inputs come next, on the project page."""
+"""New panel — name the panel and fix each panel's protocol. Inputs come next, on the project page."""
 
 from __future__ import annotations
 
@@ -31,11 +31,15 @@ SOURCES = {
 }
 
 
+def mark(card, selected: bool) -> None:
+    card.props(f"data-selected={str(selected).lower()} aria-checked={str(selected).lower()}")
+
+
 def render():
     chosen: dict[str, str] = {"expression": "T4RNL2"}
     with page_shell("/new"):
         title(
-            "New design",
+            "New panel",
             "The protocol is fixed here; genes and mutations are added on the next page.",
         )
 
@@ -49,10 +53,15 @@ def render():
         for panel, (heading, hint, protos) in PANELS.items():
             label(f"{heading}: {hint}")
             cards = {}
-            with ui.row().style("gap: 8px"):
+            with ui.row().props(f'role=radiogroup aria-label="{heading}"').style("gap: 8px"):
                 for proto in protos:
                     head, sub = PROTOCOLS[proto]
-                    card = ui.element("div").classes("pl-choice").style("width: 260px")
+                    card = (
+                        ui.element("div")
+                        .classes("pl-choice")
+                        .props(f'tabindex=0 role=radio aria-label="{head}"')
+                        .style("width: 260px")
+                    )
                     with card:
                         ui.html(
                             f'<div style="font-weight:500">{head}</div>'
@@ -71,12 +80,13 @@ def render():
                 # Clicking the chosen protocol again skips this panel.
                 chosen.pop(panel) if chosen.get(panel) == proto else chosen.update({panel: proto})
                 for p, c in cards.items():
-                    c.props(f"data-selected={'true' if chosen.get(panel) == p else 'false'}")
+                    mark(c, chosen.get(panel) == p)
                 show_species_b()
 
             for proto, card in cards.items():
-                card.on("click", lambda _e, p=proto, f=pick: f(p))
-                card.props(f"data-selected={'true' if chosen.get(panel) == proto else 'false'}")
+                for event in ("click", "keydown.enter.prevent", "keydown.space.prevent"):
+                    card.on(event, lambda _e, p=proto, f=pick: f(p))
+                mark(card, chosen.get(panel) == proto)
         ui.html(
             '<div class="pl-meta" style="margin-top:4px">Click a chosen protocol again to skip that panel.</div>'
         )

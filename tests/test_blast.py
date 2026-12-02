@@ -272,6 +272,51 @@ class TestBatch:
         assert len(calls) == 1 and calls[0][calls[0].index("-strand") + 1] == "minus"
         assert res[0][0] is True and res[1][0] is False and res[1][2] == 1
 
+    def test_site_hit_counts_only_when_it_covers_both_arms(
+        self, monkeypatch, no_cache, blast_present
+    ):
+        """A 31-nt site (15 + rN + 15): one arm alone can't circularise a padlock, so a hit
+        is an off-target only with >= 10 nt on each side of the junction."""
+        rows = [  # qseqid sseqid pident length mismatch evalue sstrand stitle qstart qend
+            "q0\tNM_1.1\t100.0\t16\t0\t1e-03\tminus\tone arm + rN\t1\t16",
+            "q0\tNM_2.1\t100.0\t21\t0\t1e-03\tminus\t10 nt each side\t6\t26",
+            "q0\tNM_3.1\t100.0\t25\t0\t1e-03\tminus\t9 nt on the first arm\t7\t31",
+        ]
+        _mock_run(monkeypatch, _Completed(stdout="\n".join(rows)))
+        site = ARM[:15] + "A" + ARM[:15]
+        ((passes, msgs, n),) = check_arms_specificity(
+            [(site, ["NM_9"])], spans=[(15, 16)], min_arm_overlap=10
+        )
+        assert passes is False and n == 1 and "NM_2.1" in msgs[0]
+
+    def test_pipeline_blasts_the_site_the_probe_binds(self, monkeypatch):
+        """The query must be the antisense of the mRNA under arm + rN + arm, with the junction
+        between the arms; a wrong order would BLAST a sequence that exists nowhere."""
+        import random
+
+        from core import pipeline
+        from core.restraints import build_active
+        from core.sequence import reverse_complement
+        from data.models import Protocol, RestraintsProfile
+
+        seen = {}
+
+        def fake(sites, **k):
+            seen.update(sites=sites, spans=k["spans"], need=k["min_arm_overlap"])
+            return [(True, [], 0)] * len(sites)
+
+        monkeypatch.setattr(pipeline, "blast_available", lambda: True)
+        monkeypatch.setattr(pipeline, "check_arms_specificity", fake)
+        rng = random.Random(5)
+        seq = "".join(rng.choice("ACGT") for _ in range(600))
+        active = build_active(RestraintsProfile(protocol=Protocol.KOD))
+        c = pipeline.run_pipeline(
+            ["G"], active, Protocol.KOD, run_blast=True, isoform_sequences={"G": {"T1": seq}}
+        ).candidates[0]
+        j, n5, n3 = c.junction_pos, len(c.arm5), len(c.arm3)
+        assert seen["sites"][0][0] == reverse_complement(seq[j - n3 : j + 1 + n5])
+        assert seen["spans"][0] == (n5, n5 + 1) and seen["need"] == 10
+
     def test_cache_key_changes_when_db_is_rebuilt(self, tmp_path):
         db = tmp_path / "tx"
         assert _db_stamp(str(db)) == ""
@@ -298,6 +343,37 @@ def test_real_blast_finds_binding_site_not_own_sequence(tmp_path):
     db = build_db(str(tmp_path / "tx.fa"), tmp_path / "db")
     passes, msgs, n = check_arm_specificity(arm, "NM_1.1", databases=[db], use_cache=False)
     assert passes is False and n == 1 and "NM_2.1" in msgs[0]
+
+
+@pytest.mark.skipif(not blast_available(), reason="BLAST+ not installed")
+def test_real_blast_site_flags_a_paralog_not_a_single_arm_match(tmp_path):
+    """A 2-mismatch copy of the whole site is a real off-target; an exact copy of one arm
+    is not, because the padlock can't circularise there."""
+    import random
+
+    from core.sequence import reverse_complement
+    from qc.blast import build_db
+
+    rng = random.Random(2)
+    mrna = "".join(rng.choice("ACGT") for _ in range(600))
+    site = mrna[100:131]  # 15 nt + junction base + 15 nt
+    flank = "".join(rng.choice("ACGT") for _ in range(400))
+    paralog = site[:4] + ("A" if site[4] != "A" else "C") + site[5:25]
+    paralog += ("A" if site[25] != "A" else "C") + site[26:]
+    one_arm = mrna[100:116]
+    (tmp_path / "tx.fa").write_text(
+        f">NM_1.1\n{mrna}\n>NM_2.1\n{flank[:200]}{one_arm}{flank[200:]}\n"
+        f">NM_3.1\n{flank[:200]}{paralog}{flank[200:]}\n"
+    )
+    db = build_db(str(tmp_path / "tx.fa"), tmp_path / "db")
+    ((passes, msgs, n),) = check_arms_specificity(
+        [(reverse_complement(site), "NM_1.1")],
+        databases=[db],
+        use_cache=False,
+        spans=[(15, 16)],
+        min_arm_overlap=10,
+    )
+    assert passes is False and n == 1 and "NM_3.1" in msgs[0]
 
 
 def test_source_mismatch_warns_only_for_a_known_other_source(tmp_path):

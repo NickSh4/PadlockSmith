@@ -1,4 +1,6 @@
-"""Probe QC — the pre-order validator (tools/padlock_qc.py) run on a project's live probes."""
+"""Probe QC — the pre-order validator (tools/padlock_qc.py) run on a project's live probes.
+
+No page of its own: the project page shows run_qc() in its next-step strip and Files tab."""
 
 from __future__ import annotations
 
@@ -10,7 +12,6 @@ from nicegui import ui
 from core.restraints import build_active, load_all_presets
 from data import project_store as store
 
-from .layout import page_shell, primary, title
 from .worker import preset_id
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
@@ -68,6 +69,15 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
         # the panel's own settings, as designed with: a wider arm range must not read as an error
         profile = build_active(presets[preset_id(proto)], meta["overrides"].get(panel, {})).profile
         findings += padlock_qc.check(rows, proto, targets=targets, spec=_spec(profile))
+        no_barcode = sum("N" in p["probe"].lbar_seq.upper() for p in group)
+        if no_barcode:  # an N placeholder would be ordered as a degenerate base
+            findings.append(
+                (
+                    "BLOCKER",
+                    f"{panel.capitalize()} panel: {no_barcode} probe(s)",
+                    "No barcode assigned (N placeholder in the sequence)",
+                )
+            )
         unchecked = sum(p["probe"].qc_report.blast_pass is None for p in group)
         if unchecked:  # the k-mer filter only compares the panel's own transcripts
             findings.append(
@@ -81,68 +91,29 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
     return findings
 
 
-def render():
-    with page_shell("/qc"):
-        title(
-            "Probe QC",
-            "Pre-order checks: arm orientation, rN chemistry, 5′ phosphate, "
-            "length, homopolymers, duplicates and barcode collisions.",
+def qc_table(findings: list[tuple[str, str, str]]) -> None:
+    """The findings as a table, blockers first (the Files tab shows it above the export)."""
+    order = {"BLOCKER": 0, "WARNING": 1, "INFO": 2}
+    rows = [
+        {
+            "k": i,
+            "sev": f'<span class="pl-badge {SEVERITY[s]}">{s.capitalize()}</span>',
+            "probe": n,
+            "msg": m,
+        }
+        for i, (s, n, m) in enumerate(sorted(findings, key=lambda f: order.get(f[0], 3)))
+    ]
+    t = (
+        ui.table(
+            columns=[
+                {"name": c, "label": lab, "field": c, "align": "left"}
+                for c, lab in [("sev", "Severity"), ("probe", "Probe"), ("msg", "Finding")]
+            ],
+            rows=rows,
+            row_key="k",
+            pagination=0,
         )
-        projects = {p["slug"]: p["name"] for p in store.list_projects() if p["n_probes"]}
-        if not projects:
-            ui.html('<div class="pl-box" style="margin-top:12px">No designed panels yet.</div>')
-            return
-        with ui.row().classes("items-center").style("gap: 8px; margin: 12px 0"):
-            pick = (
-                ui.select(projects, value=next(iter(projects)))
-                .props("outlined dense")
-                .classes("pl-filter")
-                .style("width: 280px")
-            )
-            go = primary("Run QC", icon="verified")
-        result = ui.column().classes("w-full").style("gap: 0")
-
-        def run():
-            result.clear()
-            findings = run_qc(pick.value)
-            with result:
-                blockers = sum(f[0] == "BLOCKER" for f in findings)
-                ui.html(
-                    f'<div class="pl-sub" style="margin-bottom:6px">{len(findings)} finding(s) · '
-                    f"{blockers} blocker(s)"
-                    + (" · ready to order" if not blockers else "")
-                    + "</div>"
-                )
-                if findings:
-                    rows = [
-                        {
-                            "k": i,
-                            "sev": f'<span class="pl-badge {SEVERITY[s]}">{s.capitalize()}</span>',
-                            "probe": n,
-                            "msg": m,
-                        }
-                        for i, (s, n, m) in enumerate(findings)
-                    ]
-                    t = (
-                        ui.table(
-                            columns=[
-                                {"name": c, "label": l, "field": c, "align": "left"}
-                                for c, l in [
-                                    ("sev", "Severity"),
-                                    ("probe", "Probe"),
-                                    ("msg", "Finding"),
-                                ]
-                            ],
-                            rows=rows,
-                            row_key="k",
-                            pagination=0,
-                        )
-                        .props("flat dense hide-bottom")
-                        .classes("w-full")
-                    )
-                    t.add_slot(
-                        "body-cell-sev",
-                        '<q-td :props="props"><span v-html="props.value"></span></q-td>',
-                    )
-
-        go.on_click(run)
+        .props("flat dense hide-bottom")
+        .classes("w-full")
+    )
+    t.add_slot("body-cell-sev", '<q-td :props="props"><span v-html="props.value"></span></q-td>')

@@ -26,12 +26,44 @@ def _probe(i, idt="/5Phos/ACGTACGT rG"):
     )
 
 
-def test_wells_fill_columns_first():
+def test_wells_fill_rows_first_like_the_loh_v2_order():
     w = plates.wells(96)
     assert (
-        w[:3] == ["A1", "B1", "C1"] and w[7:9] == ["H1", "A2"] and w[-1] == "H12" and len(w) == 96
+        w[:3] == ["A1", "A2", "A3"]
+        and w[11:13] == ["A12", "B1"]
+        and w[-1] == "H12"
+        and len(w) == 96
     )
-    assert plates.wells(384)[15:17] == ["P1", "A2"] and len(plates.wells(384)) == 384
+    assert plates.wells(384)[23:25] == ["A24", "B1"] and len(plates.wells(384)) == 384
+
+
+def test_picomole_form_pads_to_288_and_carries_the_lab_settings():
+    """REGRESSION: the lab orders on IDT's picomole sheet (Quantity Only, 0.2 nmol, 288-oligo
+    minimum, RNA in Special Instructions) but the export only knew the nanomole form."""
+    probes = [_probe(i, idt="/5Phos/" + "ACGT" * 20 + " rG") for i in range(2)]
+    scale = "200 picomole Ultramer DNA Plate Oligo"
+    form = plates.order_form(plates.layout(probes), probes, "p", scale, "Standard Desalting")
+    assert len(plates.columns(scale)) == 11 == len(form[0]) and len(form) == 288
+    assert form[0][4:] == [
+        scale,
+        "Standard Desalting",
+        "Quantity Only",
+        0.2,
+        "",
+        "IDTE Buffer pH 8.0 (10mM Tris-HCl, 0.1mM EDTA)",
+        "contains RNA base (rN)",
+    ]
+    assert form[2][:4] == ["p plate 1", "A3", "EMPTY", "EMPTY"]
+    assert form[-1][:2] == ["p plate 3", "H12"]
+    head = plates.form_header(probes, scale, 96, 200.0)
+    assert "Plate Type: 96-well V-bottom" in head and "THESE ARE RNA OLIGOS" in head
+    assert "Resuspension should be at 200 uM" in head
+    dna = [_probe(0, idt="/5Phos/" + "ACGT" * 20)]
+    assert "Special Instructions" not in plates.form_header(dna, scale, 96, 200.0)
+    many = [_probe(i, idt="/5Phos/" + "ACGT" * 20) for i in range(300)]
+    assert (
+        len(plates.order_form(plates.layout(many), many, "p", scale, "Standard Desalting")) == 300
+    )
 
 
 def test_layout_starts_new_plate_and_strips_spaces():
@@ -88,13 +120,13 @@ def test_order_form_matches_idt_template_and_checks_scale():
         "Standard Desalting",
     )
     assert len(plates.ORDER_COLUMNS) == 12 and len(form[0]) == 12
-    assert form[1][:3] == ["proj_expression plate 1", "B1", rows[1]["name"]]
+    assert form[1][:3] == ["proj_expression plate 1", "A2", rows[1]["name"]]
     assert (
         form[0][3].endswith("rG")
         and form[0][6] == "Full Yield"
         and form[0][11] == "contains RNA base (rN)"
     )
-    with pytest.raises(ValueError, match="15-60 bases"):
+    with pytest.raises(ValueError, match=r"15-60 bases, but 2 probes are outside that \(61 nt\)"):
         plates.order_form(rows, [long, long], "p", "25 nmole DNA Plate Oligo", "Standard Desalting")
     with pytest.raises(ValueError, match="isn't offered"):
         plates.order_form(

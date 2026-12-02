@@ -230,6 +230,7 @@ def _stage_fetch(
     local_fasta_path: str,
     isoform_sequences: dict[str, dict[str, str]] | None,
     cancel_event: threading.Event | None,
+    on_gene_progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, dict[str, str]] | None:
     """Run the fetch stage and record its outcome on ``result``.
 
@@ -244,6 +245,7 @@ def _stage_fetch(
         local_fasta_path=local_fasta_path,
         isoform_sequences=isoform_sequences,
         on_progress=log.info,
+        on_gene_progress=on_gene_progress,
         cancel_event=cancel_event,
     )
     result.genes_found = outcome.found
@@ -359,37 +361,39 @@ def _stage_blast_qc(
     if cancel_event and cancel_event.is_set():
         log.step_end(step, success=False, summary="cancelled")
         return
-    arms = [
-        (arm, all_sequences[c.target.gene_symbol].keys())
+    # One query per probe: the whole site it binds, arm5 + rN + arm3, as the antisense of the
+    # mRNA. Per-arm queries failed 12 of 21 real KOD sites on exact 15-nt matches to one arm,
+    # which can't circularise, and found nothing once an arm had a single mismatch.
+    sites = [
+        (
+            c.arm5 + c.rn_bases[1:].replace("U", "T") + c.arm3,
+            all_sequences[c.target.gene_symbol].keys(),
+        )
         for c in candidates
-        for arm in (c.arm5, c.arm3)
     ]
+    spans = [(len(c.arm5), len(c.arm5) + len(c.rn_bases[1:])) for c in candidates]
     log.info(
-        f"BLAST: {len(arms)} arms against {', '.join(kwargs['databases'] or ['refseq_mrna'])}. "
+        f"BLAST: {len(sites)} probe sites against "
+        f"{', '.join(kwargs['databases'] or ['refseq_mrna'])}. "
         "This can take minutes; Cancel takes effect when BLAST finishes."
     )
-    genes = [c.target.gene_symbol for c in candidates for _ in (c.arm5, c.arm3)]
-    # one blastn run per database, not per arm
-    checked = check_arms_specificity(arms, genes=genes, **kwargs)
-    for i, cand in enumerate(candidates):
-        (pass5, msgs5, hits5), (pass3, msgs3, hits3) = checked[2 * i], checked[2 * i + 1]
-        cand.qc_warnings += [f"arm 5′: {m}" for m in msgs5 if m.startswith("Off-target")] + [
-            f"arm 3′: {m}" for m in msgs3 if m.startswith("Off-target")
-        ]
-        cand.qc_report.blast_hits_arm5 = hits5
-        cand.qc_report.blast_hits_arm3 = hits3
-        cand.blast_arm5_pass = pass5
-        cand.blast_arm3_pass = pass3
-
-        # None (unknown) dominates; then False; then True.
-        if pass5 is None or pass3 is None:
-            cand.qc_report.blast_pass = None
+    # one blastn run per database, not per probe
+    checked = check_arms_specificity(
+        sites,
+        genes=[c.target.gene_symbol for c in candidates],
+        spans=spans,
+        min_arm_overlap=active.get("blast_min_arm_overlap"),
+        **kwargs,
+    )
+    for cand, (passes, msgs, hits) in zip(candidates, checked):
+        cand.qc_warnings += [m for m in msgs if m.startswith("Off-target")]
+        cand.qc_report.blast_hits = hits
+        cand.qc_report.blast_pass = passes  # None = unknown, never read as a pass
+        if passes is None:
             n_unknown += 1
-        elif pass5 and pass3:
-            cand.qc_report.blast_pass = True
+        elif passes:
             n_pass += 1
         else:
-            cand.qc_report.blast_pass = False
             n_fail += 1
 
     log.info(f"{n_pass} passed, {n_fail} failed, {n_unknown} unknown")
@@ -559,6 +563,7 @@ def run_pipeline(
     local_fasta_path: str = "",
     isoform_sequences: dict[str, dict[str, str]] | None = None,
     on_progress: Callable[[str], None] | None = None,
+    on_gene_progress: Callable[[int, int], None] | None = None,
     log_dir: str | Path | None = None,
     genome_build: str = "GRCh38",
     cancel_event: threading.Event | None = None,
@@ -582,6 +587,7 @@ def run_pipeline(
         local_fasta_path: FASTA path when using Local_FASTA.
         isoform_sequences: Pre-loaded {gene -> {transcript_id -> seq}}.
         on_progress: Callback invoked with each log line.
+        on_gene_progress: Called with (index, total) before each gene is fetched.
         log_dir: Directory for the structured log file.
         genome_build: Genome build recorded in provenance.
         cancel_event: Set to request cooperative cancellation.
@@ -611,6 +617,7 @@ def run_pipeline(
             local_fasta_path=local_fasta_path,
             isoform_sequences=isoform_sequences,
             cancel_event=cancel_event,
+            on_gene_progress=on_gene_progress,
         )
         if all_sequences is None:
             return result
@@ -785,6 +792,7 @@ def run_variant_pipeline(
     local_fasta_path: str = "",
     isoform_sequences: dict[str, dict[str, str]] | None = None,
     on_progress: Callable[[str], None] | None = None,
+    on_gene_progress: Callable[[int, int], None] | None = None,
     log_dir: str | Path | None = None,
     genome_build: str = "GRCh38",
     cancel_event: threading.Event | None = None,
@@ -808,6 +816,7 @@ def run_variant_pipeline(
         local_fasta_path: FASTA path when using Local_FASTA.
         isoform_sequences: Pre-loaded sequences.
         on_progress: Callback invoked with each log line.
+        on_gene_progress: Called with (index, total) before each gene is fetched.
         log_dir: Directory for the structured log file.
         genome_build: Genome build recorded in provenance.
         cancel_event: Set to request cooperative cancellation.
@@ -843,6 +852,7 @@ def run_variant_pipeline(
             local_fasta_path=local_fasta_path,
             isoform_sequences=isoform_sequences,
             cancel_event=cancel_event,
+            on_gene_progress=on_gene_progress,
         )
         if all_sequences is None:
             return result

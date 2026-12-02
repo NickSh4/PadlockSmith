@@ -68,9 +68,9 @@ def panel_of(c: ProbeCandidate) -> str:
 def candidate_to_dict(c: ProbeCandidate) -> dict:
     d = asdict(c)
     d["protocol"] = c.protocol.value
-    d["target"]["mrna_sequence"] = c.target.target_seq  # keep the target window only
-    d["target"]["target_end"] -= d["target"]["target_start"]
-    d["target"]["target_start"] = 0
+    # The whole transcript is stored with target_start/target_end: junction_pos is an index
+    # into it (and part of the probe id), so trimming the sequence to the window would leave
+    # junction_pos pointing past the arms by the window's start.
     return d
 
 
@@ -324,9 +324,9 @@ EXPORT_FORMATS = {
 # Prices default to 0 ("not entered"): the estimate is never based on invented prices.
 ORDER_DEFAULTS = {
     "plate_size": 96,
-    "scale": "4 nmole Ultramer DNA Plate Oligo",
+    "scale": "200 picomole Ultramer DNA Plate Oligo",
     "purification": "Standard Desalting",
-    "stock_um": 100.0,
+    "stock_um": 200.0,  # the resuspension the lab asks IDT for
     "per_probe_um": 1.0,
     "pool_ul": 100.0,
     "currency": "SEK",
@@ -341,25 +341,48 @@ def order_settings(meta: dict) -> dict:
     return {**ORDER_DEFAULTS, **(meta.get("order_settings") or {})}
 
 
-def _export_plates(slug: str, panel: str, group: list, settings: dict) -> str:
+def _export_plates(slug: str, groups: dict[str, list], settings: dict) -> list[str]:
+    """One IDT order for all panels (one padding to the picomole minimum), one pool per panel."""
     from export import plates
 
-    rows = plates.layout(group, int(settings["plate_size"]))
-    form = plates.order_form(
-        rows, group, f"{slug}_{panel}", settings["scale"], settings["purification"]
-    )
-    path = export_path(slug, panel, "plate_order", ".csv")
+    probes = [c for group in groups.values() for c in group]
+    size, scale, label = int(settings["plate_size"]), settings["scale"], "-".join(groups)
+    rows = plates.layout(probes, size)
+    form = plates.order_form(rows, probes, f"{slug}_{label}", scale, settings["purification"], size)
+    path = export_path(slug, label, "plate_order", ".csv")
     with open(path, "w", newline="", encoding="utf-8-sig") as f:  # BOM so Excel reads µ correctly
-        csv.writer(f).writerows([plates.ORDER_COLUMNS] + form)
+        csv.writer(f).writerows([plates.columns(scale)] + form)
     log(slug, "exported", path.name)
-    line = f"{len({r['plate'] for r in rows})} × {settings['plate_size']}-well plate(s), "
-    try:  # a pool that doesn't fit must not block the order itself
-        pool = plates.pooling(
-            rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"]
+    line = (
+        f"Plate order: {len(probes)} probes → "
+        f"{len({r[0] for r in form})} × {size}-well plate(s) in {path.name}"
+    )
+    if scale in plates.PICOMOLE:
+        head = export_path(slug, label, "plate_order_header", ".txt")
+        head.write_text(
+            plates.form_header(probes, scale, size, settings["stock_um"]), encoding="utf-8"
         )
-    except ValueError as e:
-        line += f"no pooling sheet ({e})"
+        log(slug, "exported", head.name)
+        if len(form) > len(probes):
+            line += f", padded with {len(form) - len(probes)} EMPTY wells to IDT's minimum"
+        line += f"; the form's header fields are in {head.name}"
+    if settings["per_dna_base"] or settings["per_rna_base"] or settings["per_phos"]:
+        total = plates.cost(
+            probes, settings["per_dna_base"], settings["per_rna_base"], settings["per_phos"]
+        )
+        line += f"; estimated {total:,.2f} {settings['currency']} at your prices"
     else:
+        line += "; enter your IDT prices for a cost estimate"
+    lines, start = [line], 0
+    for panel, group in groups.items():
+        panel_rows, start = rows[start : start + len(group)], start + len(group)
+        try:  # a pool that doesn't fit must not block the order itself
+            pool = plates.pooling(
+                panel_rows, settings["stock_um"], settings["per_probe_um"], settings["pool_ul"]
+            )
+        except ValueError as e:
+            lines.append(f"{panel.capitalize()} panel: no pooling sheet ({e})")
+            continue
         path = export_path(slug, panel, "pooling", ".csv")
         plates.write(
             path,
@@ -372,15 +395,11 @@ def _export_plates(slug: str, panel: str, group: list, settings: dict) -> str:
             ],
         )
         log(slug, "exported", path.name)
-        line += f"{pool[0]['volume_ul']:g} µL of each {settings['stock_um']:g} µM stock per pool"
-    if settings["per_dna_base"] or settings["per_rna_base"] or settings["per_phos"]:
-        total = plates.cost(
-            group, settings["per_dna_base"], settings["per_rna_base"], settings["per_phos"]
+        lines.append(
+            f"{panel.capitalize()} panel: {len(group)} probes, {pool[0]['volume_ul']:g} µL "
+            f"of each {settings['stock_um']:g} µM stock per pool"
         )
-        line += f"; estimated {total:,.2f} {settings['currency']} at your prices"
-    else:
-        line += "; enter your IDT prices for a cost estimate"
-    return line
+    return lines
 
 
 def order_diff(slug: str) -> dict:
@@ -412,7 +431,15 @@ def order_diff(slug: str) -> dict:
 
 
 def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
-    """Write one file per panel into exports/; return one status line per panel.
+    """The status lines of export_with_errors."""
+    return export_with_errors(slug, fmt, passing_only)[0]
+
+
+def export_with_errors(
+    slug: str, fmt: str, passing_only: bool = True
+) -> tuple[list[str], list[str]]:
+    """Write one file per panel into exports/ (plates: one order for all panels); return
+    (status lines, the lines among them that are failures).
 
     An IDT or plate export freezes the revision and snapshots the ordered probes, which drive
     the "changed since the order" banner and its diff.
@@ -421,15 +448,27 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
     from export.idt_export import export_idt_order
 
     live = [p for p in load_probes(slug) if p["state"] != "removed"]
-    settings = order_settings(load_meta(slug))
-    lines, ordered = [], {}  # panel -> the live entries that went into the order
+    groups = {}  # panel -> the live entries to export
     for panel in sorted({p["panel"] for p in live}):
         entries = [
             p for p in live if p["panel"] == panel and (p["probe"].passes_qc or not passing_only)
         ]
+        if entries:
+            groups[panel] = entries
+    lines, errors, ordered = [], [], {}  # panel -> the live entries that went into the order
+    if fmt == "plate" and groups:
+        try:  # IDT's minimum is per order, so all panels go on one order
+            lines = _export_plates(
+                slug,
+                {k: [p["probe"] for p in v] for k, v in groups.items()},
+                order_settings(load_meta(slug)),
+            )
+            ordered = groups
+        except ValueError as e:
+            lines = [f"Plate order: {e}"]
+            errors = list(lines)
+    for panel, entries in groups.items() if fmt != "plate" else []:
         group = [p["probe"] for p in entries]
-        if not group:
-            continue
         path = export_path(slug, panel, fmt, EXPORT_FORMATS[fmt][1])
         try:
             if fmt == "csv":
@@ -439,19 +478,13 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
             elif fmt == "idt":
                 export_idt_order(group, path)
                 ordered[panel] = entries
-            elif fmt == "plate":
-                lines.append(
-                    f"{panel.capitalize()} panel: {len(group)} probes → "
-                    + _export_plates(slug, panel, group, settings)
-                )
-                ordered[panel] = entries
-                continue
             else:
                 export_fasta(group, path)
             lines.append(f"{panel.capitalize()} panel: {len(group)} probes → {path.name}")
             log(slug, "exported", path.name)
         except ValueError as e:
             lines.append(f"{panel.capitalize()} panel: {e}")
+            errors.append(lines[-1])
     if ordered:
         meta = load_meta(slug)
         meta["ordered_revision"] = meta["revision"]
@@ -469,7 +502,10 @@ def export_project(slug: str, fmt: str, passing_only: bool = True) -> list[str]:
             },
         )
         save_meta(slug, meta)
-    return lines or ["No probes to export."]
+    if not lines:
+        lines = ["No probes to export."]
+        errors = list(lines)
+    return lines, errors
 
 
 def exports(slug: str) -> list[Path]:

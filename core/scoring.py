@@ -65,7 +65,7 @@ def score_specificity(c: ProbeCandidate, r: RestraintsProfile) -> float:
         score *= max(0.0, 1.0 - total_hits / max(max_tolerable * 3, 1))
     # BLAST penalty
     if qc.blast_pass is False:
-        total_hits = qc.blast_hits_arm5 + qc.blast_hits_arm3
+        total_hits = qc.blast_hits
         score *= max(0.0, 1.0 - total_hits / 10.0)
     if qc.blast_pass is True:
         score = max(score, 0.8)
