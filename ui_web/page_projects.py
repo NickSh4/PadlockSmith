@@ -53,13 +53,7 @@ MENU = (
     + _item("duplicate", "Duplicate")
     + _item("rerun", "Re-run design")
     + _item("barcodes", "Assign barcodes")
-    + "<q-item clickable><q-item-section>Export</q-item-section>"
-    '<q-item-section side><q-icon name="chevron_right" size="16px"/></q-item-section>'
-    '<q-menu anchor="top end" self="top start"><q-list dense style="min-width:120px">'
-    + _item("export:csv", "CSV")
-    + _item("export:idt", "IDT order")
-    + _item("export:fasta", "FASTA")
-    + "</q-list></q-menu></q-item>"
+    + _item("files", "Export…")  # the Files tab runs the QC check that gates an order
     + "<q-separator/>"
     + _item("archive", "{{ props.row.archived ? 'Unarchive' : 'Archive' }}")
     + _item("delete", '<span style="color:var(--pl-red)">Delete</span>')
@@ -216,20 +210,13 @@ def render():
             a, slug = e.args["a"], e.args["slug"]
             if a == "open":
                 ui.navigate.to(f"/project/{slug}")
-            elif a == "barcodes":
-                ui.navigate.to(f"/project/{slug}?tab=barcodes")
+            elif a in ("barcodes", "files"):
+                ui.navigate.to(f"/project/{slug}?tab={a}")
             elif a == "rerun":
                 if runner.start(slug):
                     ui.navigate.to(f"/project/{slug}?tab=settings")
                 else:
                     ui.notify("Another design is running", type="warning")
-            elif a.startswith("export:"):
-                ui.notify(
-                    "\n".join(store.export_project(slug, a.split(":")[1])),
-                    multi_line=True,
-                    close_button=True,
-                )
-                refresh()
             elif a == "duplicate":
                 store.duplicate(slug)
                 refresh()

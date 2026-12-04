@@ -258,6 +258,12 @@ def test_all_panels_go_on_one_plate_order(candidates):
     named = [r[2] for r in table if r[2] != "EMPTY"]
     assert len(table) == 288 and len(named) == len(set(named)) == sum(n.values())
     assert table[0][0] == f"{slug}_expression-mutation plate 1"
+    # each panel's pool is its own slice of the shared order, not the first rows again
+    with open(
+        store.root() / slug / "exports" / f"r{rev}_mutation_pooling.csv", encoding="utf-8"
+    ) as f:
+        pooled = [r[2] for r in csv.reader(f)][1:-1]  # drop the header and the water row
+    assert n["mutation"] and pooled == named[n["expression"] :]
     assert lines[0].startswith(f"Plate order: {sum(n.values())} probes")
     assert [line.split(":")[0] for line in lines[1:]] == ["Expression panel", "Mutation panel"]
     assert store.order_diff(slug) == {"added": [], "removed": [], "changed": {}}

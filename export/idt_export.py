@@ -12,39 +12,25 @@ from data.models import ProbeCandidate, Protocol
 
 
 def parse_barcodes(lines) -> dict[str, str]:
-    """Parse 'name,barcode' rows (header optional).
+    """Parse 'name,barcode' rows (header optional) for the CLI.
 
-    Raises ValueError on a non-ACGT barcode, a repeated name, a repeated sequence, or
-    mixed lengths. The UI flags collisions but cannot stop an export, and the CLI never
-    saw them at all, so uniqueness is enforced here, at the one entry point both use.
+    Raises ValueError on a repeated name or on the first row barcode_problems rejects
+    (empty, non-ACGT, mixed lengths, shared sequence), so the CLI and the barcode table
+    apply the same rules.
     """
     barcodes: dict[str, str] = {}
-    owner: dict[str, str] = {}
     for row in csv.reader(lines):
         if len(row) < 2 or row[0].strip().lower() in ("", "gene", "name"):
             continue
         name = row[0].strip()
-        seq = row[1].strip().upper()
-        if not seq or set(seq) - set("ACGT"):
-            raise ValueError(f"Barcode for '{name}' must be A/C/G/T only, got '{row[1]}'")
         if name in barcodes:
             raise ValueError(
                 f"'{name}' appears twice in the barcode file; the later row would win silently"
             )
-        if seq in owner:
-            raise ValueError(
-                f"'{name}' and '{owner[seq]}' share the barcode {seq}. Their signals could "
-                "not be told apart once synthesised."
-            )
-        # Mixed lengths change probe length per gene, which is what left the recorded
-        # total_length stale and the QC length check reading the wrong number.
-        if barcodes and len(seq) != len(next(iter(barcodes.values()))):
-            raise ValueError(
-                f"Barcode for '{name}' is {len(seq)} nt but the others are "
-                f"{len(next(iter(barcodes.values())))} nt; all must be the same length"
-            )
-        barcodes[name] = seq
-        owner[seq] = name
+        barcodes[name] = row[1].strip().upper()
+    for name, problem in barcode_problems(list(barcodes.items())).items():
+        if problem:
+            raise ValueError(f"Barcode for '{name}' ({barcodes[name]}): {problem}")
     return barcodes
 
 

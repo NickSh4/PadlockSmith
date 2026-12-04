@@ -787,7 +787,7 @@ def _files_tab(slug: str) -> None:
         export_btn.set_enabled(not locked)
         msg = f"Fix {_n(blockers['n'], 'blocker')} before an IDT order" if locked else ""
         hint.set_text(msg)
-        export_btn.props(f'title="{msg}"' if locked else "remove=title")
+        export_btn.props(f'title="{msg}"' if locked else None, remove="title")
 
     @ui.refreshable
     def check() -> None:

@@ -66,7 +66,7 @@ def test_recorded_length_follows_a_barcode_of_a_different_size():
 
 
 def test_parse_barcodes_rejects_a_shared_sequence():
-    with pytest.raises(ValueError, match="share the barcode"):
+    with pytest.raises(ValueError, match="Duplicate of TP53"):
         parse_barcodes(["KRAS,ACGTACGTACGTACGTACGT", "TP53,ACGTACGTACGTACGTACGT"])
 
 
@@ -76,7 +76,7 @@ def test_parse_barcodes_rejects_a_repeated_name():
 
 
 def test_parse_barcodes_rejects_mixed_lengths():
-    with pytest.raises(ValueError, match="same length"):
+    with pytest.raises(ValueError, match="Length 25, others 20"):
         parse_barcodes(["KRAS,ACGTACGTACGTACGTACGT", "TP53,TTGCATTGCATTGCATTGCATTGCA"])
 
 
