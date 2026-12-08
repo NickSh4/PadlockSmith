@@ -10,10 +10,11 @@ from nicegui import run, ui
 
 from core import expression
 from core.genotyping import species_label
+from core.protocols import three_prime_tail
 from core.restraints import SafetyError, build_active, load_all_presets
 from core.variants import parse_hgvs_batch
 from data import project_store as store
-from data.models import SPECIES_REGISTRY
+from data.models import SPECIES_REGISTRY, Protocol
 from export import plates
 from export.idt_export import barcode_problems, closest_pair
 from qc import blast
@@ -40,6 +41,24 @@ PARAMS = [  # (field, label, kind)
     ("homopolymer_max", "Homopolymer max", int),
     ("top_n_per_gene", "Probes per gene", int),
 ]
+# The 3' end of a KOD expression probe: the lab's KODFISH ligation times at 45 °C
+KOD_3PRIME = {
+    "rna": "Chimeric (3′ rN, 2 h ligation)",
+    "dna": "All DNA (24 h ligation)",
+}
+
+
+def panel_overrides(preset, values: dict, three_prime: str | None = None) -> dict:
+    """Overrides to store for a panel: the PARAMS that differ from the preset, plus
+    kod_3prime="dna" when chosen (omitted for the default "rna")."""
+    out = {
+        f: kind(values[f])
+        for f, _, kind in PARAMS
+        if values[f] is not None and kind(values[f]) != getattr(preset, f)
+    }
+    if three_prime and three_prime != preset.kod_3prime:
+        out["kod_3prime"] = three_prime
+    return out
 
 
 def _buffer(p) -> str:
@@ -383,7 +402,7 @@ def _probes_tab(slug: str, probes: list[dict]) -> None:
                 # probe order: 5′ arm (code arm3) + 3′ arm (code arm5)
                 "arms": f"{len(c.arm3)} + {len(c.arm5)}",
                 # the ligated pair: probe 3' end (rN, or the last DNA base) | base after the 5'-P
-                "rn": f"{c.rn_bases or c.arm5[-1:]}|{c.arm3[:1]}",
+                "rn": f"{three_prime_tail(c) or c.arm5[-1:]}|{c.arm3[:1]}",
                 "tm": f"{(c.arm3_tm + c.arm5_tm) / 2:.1f}",
                 "dtm": f"{abs(c.arm3_tm - c.arm5_tm):.1f}",
                 "tm_muted": p["panel"] in info_only,
@@ -783,7 +802,7 @@ def _files_tab(slug: str) -> None:
 
     def sync_export(_e=None):
         # blockers are hard errors for an order; the plain-text formats stay available
-        locked = blockers["n"] > 0 and fmt.value in ("idt", "plate")
+        locked = blockers["n"] > 0 and fmt.value == "plate"
         export_btn.set_enabled(not locked)
         msg = f"Fix {_n(blockers['n'], 'blocker')} before an IDT order" if locked else ""
         hint.set_text(msg)
@@ -809,7 +828,7 @@ def _files_tab(slug: str) -> None:
     secondary("Re-run check", icon="refresh", on_click=rerun).style("margin-top: 6px")
     with ui.row().classes("items-center").style("gap: 12px; margin-top: 10px"):
         fmt = ui.radio(
-            {k: v[0] for k, v in store.EXPORT_FORMATS.items()}, value="idt", on_change=sync_export
+            {k: v[0] for k, v in store.EXPORT_FORMATS.items()}, value="plate", on_change=sync_export
         ).props("dense inline")
         passing = ui.checkbox("QC passing only", value=True).props("dense")
         export_btn = primary("Export", icon="download")
@@ -1237,6 +1256,21 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                             f: ui.number(text, value=values[f]).props("outlined dense")
                             for f, text, _ in PARAMS
                         }
+                    if panel == "expression" and Protocol(proto) == Protocol.KOD:
+                        fields[panel]["kod_3prime"] = (
+                            ui.select(
+                                KOD_3PRIME,
+                                label="3′ end",
+                                value=meta["overrides"].get(panel, {}).get("kod_3prime", "rna"),
+                            )
+                            .props("outlined dense")
+                            .style("width: 260px; margin-top: 6px")
+                        )
+                        ui.label(
+                            "All DNA writes the 3′ base as DNA: same arms and Tm, no RNA to order. "
+                            "The lab's KODFISH notes ligate it for 24 h instead of 2 h at 45 °C. "
+                            "Takes effect on the next design run."
+                        ).classes("pl-meta")
 
             with (
                 ui.expansion(
@@ -1280,12 +1314,12 @@ def _settings_tab(slug: str, meta: dict, presets: dict) -> None:
                     m["variants"], m["generate_wt"] = [x.hgvs for x in v], fields["wt"].value
                 for panel, proto in m["panels"].items():
                     preset = presets[preset_id(proto)]
-                    m["overrides"][panel] = {
-                        f: kind(fields[panel][f].value)
-                        for f, _, kind in PARAMS
-                        if fields[panel][f].value is not None
-                        and kind(fields[panel][f].value) != getattr(preset, f)
-                    }
+                    sel = fields[panel].get("kod_3prime")
+                    m["overrides"][panel] = panel_overrides(
+                        preset,
+                        {f: fields[panel][f].value for f, _, _ in PARAMS},
+                        sel.value if sel is not None else None,
+                    )
                     try:  # rejects unsafe overrides before saving
                         build_active(preset, m["overrides"][panel])
                     except SafetyError as e:

@@ -75,6 +75,12 @@ def validate_safety(active: ActiveRestraints, protocol: Protocol):
     if r.arm_length_min > r.arm_length_max:
         raise SafetyError(f"Arm length min ({r.arm_length_min}) is above max ({r.arm_length_max}).")
 
+    # KOD 3' end: chimeric ("rna") or all DNA ("dna"); DNA only exists for KOD
+    if r.kod_3prime not in ("rna", "dna"):
+        raise SafetyError(f"Unknown KOD 3' end {r.kod_3prime!r}: use 'rna' or 'dna'.")
+    if r.kod_3prime == "dna" and protocol != Protocol.KOD:
+        raise SafetyError("An all-DNA 3' end is only available for KOD.")
+
     # BLAST threshold sanity
     if r.blast_identity_threshold < 50:
         raise SafetyError("BLAST identity threshold below 50% is not meaningful.")

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from html import escape
 
+from core.protocols import three_prime_tail
 from core.sequence import reverse_complement
 from data.models import ANCHORS, Protocol
 
@@ -32,7 +33,7 @@ def parts(c) -> list[tuple[str, str]]:
         ("3′ arm", c.arm5),
     ]
     if c.protocol != Protocol.SCRINSHOT:
-        out.append(("rN", c.rn_bases))
+        out.append(("3′ DNA base" if c.rn_is_dna else "rN", three_prime_tail(c)))
     return out
 
 
@@ -58,7 +59,7 @@ def site(c) -> dict | None:
         if j < 0:
             return None
     ref = t[j] if gap else ""
-    rn = c.rn_bases[-1:].upper() if gap else ""
+    rn = three_prime_tail(c)[-1:].upper() if gap else ""  # "U" chimeric, "T" all DNA
     return {
         "j": j,
         "left": left,
@@ -95,7 +96,7 @@ def _cells(c) -> list[tuple[str, str, str, str]]:
         elif label == "Anchor":
             out.append(("pa-anchor", label, seq, f"Anchor {c.anchor_name} · {n} nt"))
         elif seq:
-            out.append(("pa-rn", label, seq, f"rN {seq} · 3′ end, 1 nt"))
+            out.append(("pa-rn", label, seq, f"{label} {seq} · 3′ end, 1 nt"))
     return out
 
 
@@ -169,7 +170,7 @@ def _bound(c) -> str:
     if s["pairs"] is None:
         msg = "No rN (DNA-only); the nick is between the arms."
     else:
-        rn = escape(c.rn_bases)
+        rn = escape(three_prime_tail(c))
         ref = escape(s["ref"])
         variant = c.target.variant_pos is not None
         if variant and s["pairs"]:
@@ -184,7 +185,13 @@ def _bound(c) -> str:
         else:
             cls += " t-amber"  # an expression probe must pair, so this is a real problem
             msg = f"{rn} does not pair with the mRNA base {ref} at {at}. Check this probe."
-    end = "the 3′ end of the 3′ arm" if c.protocol == Protocol.SCRINSHOT else "the rN 3′ end"
+    end = (
+        "the 3′ end of the 3′ arm"
+        if c.protocol == Protocol.SCRINSHOT
+        else "the 3′ DNA base"
+        if c.rn_is_dna
+        else "the rN 3′ end"
+    )
     cap = (
         f"Probe drawn 3′→5′ (antiparallel): the 5′-P end of the 5′ arm and {end} meet at the nick."
     )
@@ -207,7 +214,7 @@ def _legend(c) -> str:
             continue
         n = len(seq)
         total += n
-        name = label.lower()
+        name = label[:1].lower() + label[1:]  # "Barcode" -> "barcode", keeps "3′ DNA base"
         if label == "Barcode" and _unset(seq):
             bits.append(f"barcode not set ({n} N)")
         else:

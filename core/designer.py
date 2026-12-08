@@ -179,6 +179,7 @@ def design_probes(
                         anchor_name=anchor_name,
                         anchor_seq=anchor.sequence,
                         rn_bases=rn,
+                        rn_is_dna=bool(rn) and protocol == Protocol.KOD and r.kod_3prime == "dna",
                         protocol=protocol,
                         arm5_tm=tm5,
                         arm3_tm=tm3,

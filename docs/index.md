@@ -6,13 +6,13 @@ Padlock Probe Designer replaces manual probe design with a reproducible, scored 
 
 ## Key Features
 
-- **Multi-protocol** — KOD, T4RNL2, and SCRINSHOT ligation strategies in one tool
-- **Variant-aware** — Design probes spanning specific mutations using HGVS notation
-- **Scored ranking** — Composite scoring with six sub-scores, not just first-valid selection
-- **Rigorous QC** — K-mer uniqueness, BLAST specificity, hairpin ΔG, mRNA accessibility
-- **10 species** — Human, mouse, rat, zebrafish, fruit fly, chicken, pig, macaque, nematode, frog
-- **Flexible input** — NCBI RefSeq, Ensembl REST, or local FASTA files
-- **GUI + CLI** — Tkinter wizard for interactive use, CLI for scripting and batch jobs
+- **Multi-protocol**: KOD, T4RNL2, and SCRINSHOT ligation strategies in one tool
+- **Variant-aware**: Design probes spanning specific mutations using HGVS notation
+- **Scored ranking**: Composite scoring with six sub-scores, not just first-valid selection
+- **Rigorous QC**: K-mer uniqueness, BLAST specificity, hairpin ΔG, mRNA accessibility
+- **10 species**: Human, mouse, rat, zebrafish, fruit fly, chicken, pig, macaque, nematode, frog
+- **Flexible input**: NCBI RefSeq, Ensembl REST, or local FASTA files
+- **Web UI + CLI**: A projects workflow in the browser (Inputs, Design, Barcodes, Check, Order) for interactive use, CLI for scripting and batch jobs
 
 ## Quick Example
 

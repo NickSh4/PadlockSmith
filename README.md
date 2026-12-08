@@ -14,12 +14,12 @@ Padlock Probe Designer automates the design of padlock (molecular inversion) pro
 - **Variant-aware design**: HGVS notation parsing (e.g., `KRAS c.35G>A`) with automatic CDS-to-mRNA coordinate mapping for mutation-spanning probes
 - **Probe tiling**: Candidate junctions are walked across the entire designable region, then thinned by a greedy non-overlap selector so probes are spread along the transcript rather than clustered
 - **Composite scoring**: Five sub-scores (Tm balance, GC content, arm length symmetry, homopolymer penalty, specificity) combined with configurable weights
-- **Nearest-neighbor Tm**: SantaLucia (1998), Sugimoto (1995), and Owczarzy (2008) salt correction models
+- **Nearest-neighbor Tm**: Sugimoto (1995) RNA/DNA parameters for KOD and T4RNL2 arms, Allawi & SantaLucia (1997) DNA/DNA parameters for SCRINSHOT arms, Owczarzy (2008) salt correction
 - **Off-target QC**: K-mer uniqueness prefilter, BLAST of each probe's whole binding site (both arms must match), secondary structure ΔG estimation
 - **10 species**: Human, mouse, rat, zebrafish, fruit fly, chicken, pig, macaque, nematode, and frog with genome builds and housekeeping gene sets
 - **Multiple transcript sources**: NCBI RefSeq, Ensembl REST API, or local FASTA files
 - **Batch mode**: Parallel processing for large gene panels
-- **Web UI and CLI**: A browser-based six-step wizard plus a full command-line interface
+- **Web UI and CLI**: A browser-based projects workflow (Inputs, Design, Barcodes, Check, Order) plus a full command-line interface
 - **Honest QC reporting**: A gene that failed to download is reported separately from a gene that genuinely does not exist, and a specificity check that could not run is reported as `UNKNOWN` rather than as a pass
 
 ## Installation
@@ -44,6 +44,7 @@ pip install -e ".[dev]"
 - Python >= 3.11
 - Biopython >= 1.81
 - NiceGUI >= 2.0 (web interface)
+- pandas (used by `tools/padlock_qc.py`)
 - pywebview >= 5.0 (optional, desktop-window mode)
 
 ## Quick Start
@@ -89,7 +90,20 @@ python app.py --light      # light theme
 python app.py --headless   # verify the install without opening anything
 ```
 
-A six-step wizard: Setup → Panel → Variants → Parameters → Design → Results → Export.
+`python app.py` opens a Projects list. The sidebar has Projects, New panel, Barcodes,
+Presets and Anchors. "New panel" creates a project.
+
+A project page shows a five-step strip: Inputs, Design, Barcodes, Check, Order. Its tabs
+are Probes, Genes, Barcodes, Files, History and Design. The Design tab holds the design
+settings, including **Specificity · BLAST+**.
+
+The Files tab shows **Check before export** (blockers and warnings) and the export
+formats CSV, TSV, **IDT plates + pooling** and FASTA. Plate export writes the IDT 96-well
+plate order (padded to IDT's 288-oligo minimum), a header `.txt`, and one pooling sheet
+per panel. Blockers disable the plate export.
+
+For KOD and T4RNL2 expression and mutation panels, the design must be run with BLAST
+before the probes can be ordered. See [docs/LAB_SETUP.md](docs/LAB_SETUP.md).
 
 ### Checking probes before you order
 
@@ -138,7 +152,7 @@ padlock_designer/
 ├── data/                  # Data models and I/O
 │   ├── models.py          # Dataclasses, enums, species registry
 │   └── project_io.py      # Project save/load (JSON)
-├── ui_web/                # NiceGUI web interface (six-step wizard)
+├── ui_web/                # NiceGUI web interface (projects workflow)
 ├── tools/                 # Standalone utilities
 │   └── padlock_qc.py      # Pre-order probe validator
 ├── presets/               # Default restraints presets
@@ -152,13 +166,20 @@ padlock_designer/
 
 | Protocol | Ligase | Discriminator | Arm Tm | Use case |
 |----------|--------|---------------|--------|----------|
-| KOD | KOD1Rnl (KOD ligase) | 1 rN at 3′ end | no filter (Moldia 15 + 15 nt rules) | Direct RNA (KODFISH): expression and mutations |
+| KOD | KOD1Rnl (KOD ligase) | 1 rN at 3′ end, or all DNA for expression panels | no filter (Moldia 15 + 15 nt rules) | Direct RNA (KODFISH): expression and mutations |
 | T4RNL2 | T4 RNA Ligase 2 | 1 terminating rN at 3′ end | no filter (Moldia 15 + 15 nt rules) | dRNA-HybISS / HybRISS: expression only |
 | SCRINSHOT | SplintR / PBCV-1 | none, pure DNA | 50–60 °C | Expression profiling |
 
 Exactly one ribonucleotide is permitted for the rN-based protocols: phi29
 stalls on RNA during rolling-circle amplification, so a longer chimeric
-tail blocks amplification.
+tail blocks amplification. A KOD expression panel can instead order the same
+probes all DNA (3′ base as DNA), which the lab's KODFISH notes ligate for
+24 h instead of 2 h; set it in the project's Design tab.
+
+KOD is the Nilsson lab's own protocol and is unpublished; there is no
+peer-reviewed source for it yet. The published sources for T4RNL2,
+SCRINSHOT, the barcode layout and the Tm models are listed in
+[docs/guide/protocols.md](docs/guide/protocols.md#sources).
 
 ### Buffer conditions
 

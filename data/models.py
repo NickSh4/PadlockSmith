@@ -361,6 +361,10 @@ class RestraintsProfile:
     )
     junction_nonpreferred: list[str] = field(default_factory=lambda: ["CG", "GT", "GG", "GC"])
 
+    # KOD 3' end: "rna" = chimeric (3' ribonucleotide, default); "dna" = the same base as DNA.
+    # Expression panels only; the variant design path ignores it.
+    kod_3prime: str = "rna"
+
     # T4RNL2 specific (legacy — now uses single rN like KOD)
     t4rnl2_rna_tail_min: int = 1
     t4rnl2_rna_tail_max: int = 1
@@ -519,6 +523,7 @@ class ProbeCandidate:
     anchor_name: str = "Anchor1"
     anchor_seq: str = ""
     rn_bases: str = ""
+    rn_is_dna: bool = False  # all-DNA KOD probe: rn_bases keeps the base, written as DNA
     protocol: Protocol = Protocol.KOD
 
     # Computed

@@ -83,6 +83,7 @@ def tm(seq: str, na: float = 0.05, oligo: float = 200e-9) -> float:
 
 SPECS = {
     "KOD": dict(rn=1, tm=(65, 75), gc=(0.40, 0.60), arm=(15, 20), hp=5, total=(75, 100)),
+    "KOD-DNA": dict(rn=0, tm=(65, 75), gc=(0.40, 0.60), arm=(15, 20), hp=5, total=(75, 100)),
     "T4RNL2": dict(rn=1, tm=(60, 70), gc=(0.40, 0.60), arm=(15, 20), hp=5, total=(75, 100)),
     "SCRINSHOT": dict(rn=0, tm=(65, 75), gc=(0.50, 0.65), arm=(15, 25), hp=3, total=(70, 90)),
 }

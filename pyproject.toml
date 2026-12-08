@@ -26,6 +26,7 @@ classifiers = [
 dependencies = [
     "biopython>=1.81",
     "nicegui>=2.0",
+    "pandas>=2.0",  # tools/padlock_qc.py reads probe lists
 ]
 
 [project.optional-dependencies]

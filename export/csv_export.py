@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from core.protocols import three_prime_tail
 from data.models import ProbeCandidate
 
 COLUMNS = [
@@ -74,7 +75,7 @@ def _candidate_row(c: ProbeCandidate) -> list:
         c.lbar_id,
         c.lbar_seq,
         c.anchor_name,
-        c.rn_bases,
+        three_prime_tail(c),  # "rU" chimeric, "T" all-DNA KOD
         c.full_sequence,
         c.idt_notation,
         c.total_length,
@@ -120,11 +121,12 @@ def export_tsv(candidates: list[ProbeCandidate], path: str | Path):
 
 def export_fasta(candidates: list[ProbeCandidate], path: str | Path):
     """One record per probe, with the 3' rN as its plain base (rG -> G) so FASTA readers see the
-    probe's real sequence; the header says that last base is RNA ("3prime=rG")."""
+    probe's real sequence; the header says whether that last base is RNA ("3prime=rG") or DNA
+    ("3prime=G", all-DNA KOD)."""
     with open(path, "w", encoding="utf-8") as f:
         for i, c in enumerate(candidates, 1):
-            note = f"|3prime={c.rn_bases}" if c.rn_bases else ""
+            tail = three_prime_tail(c)
+            note = f"|3prime={tail}" if tail else ""
             f.write(
-                f">{c.target.gene_symbol}|{c.lbar_id}|{i}{note}\n"
-                f"{c.full_sequence}{c.rn_bases[1:]}\n"
+                f">{c.target.gene_symbol}|{c.lbar_id}|{i}{note}\n{c.full_sequence}{tail[-1:]}\n"
             )

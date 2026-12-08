@@ -95,22 +95,21 @@ def test_archive_shows_in_status():
     assert store.list_projects()[0]["status"] == "Draft"
 
 
-def test_export_writes_per_panel_and_freezes_idt_revision(candidates):
+def test_order_refuses_unset_barcodes_then_freezes_the_revision(candidates):
     slug = store.new_project("Cortex", {"expression": "T4RNL2"})
     store.merge_design(slug, candidates, {"expression"})
-    assert "No barcode" in store.export_project(slug, "idt")[0]  # N barcodes are refused
-    lines, errors = store.export_with_errors(slug, "idt")
+    assert "No barcode" in store.export_project(slug, "plate")[0]  # N barcodes are refused
+    lines, errors = store.export_with_errors(slug, "plate")
     assert errors == lines  # a refusal is reported as a failure, not just a line
     assert store.load_meta(slug)["ordered_revision"] is None
     probes = store.load_probes(slug)
     for p in probes:
         p["probe"].lbar_seq = "ACGT" * 5
     store.save_probes(slug, probes)
-    lines, errors = store.export_with_errors(slug, "idt")
-    assert "probes" in lines[0] and errors == []
+    lines, errors = store.export_with_errors(slug, "plate")
+    assert lines[0].startswith("Plate order:") and errors == []
     meta = store.load_meta(slug)
     assert meta["ordered_revision"] == meta["revision"]
-    assert [p.name for p in store.exports(slug)] == [f"r{meta['revision']}_expression_idt.csv"]
 
 
 def test_probe_qc_has_no_false_blockers(candidates):
@@ -123,10 +122,12 @@ def test_probe_qc_has_no_false_blockers(candidates):
     for p in probes:
         p["probe"].lbar_seq = "ACGT" * 5
     store.save_probes(slug, probes)
-    findings = run_qc(slug)
-    assert not [f for f in findings if f[0] == "BLOCKER"]
-    # designed without BLAST, so the panel is flagged as checked against itself only
-    assert any(f[0] == "WARNING" and "BLAST not run" in f[2] for f in findings)
+    # designed without BLAST: the k-mer filter can't fail 15-nt arms, so T4RNL2 can't be ordered
+    assert [f[2][:14] for f in run_qc(slug) if f[0] == "BLOCKER"] == ["BLAST not run:"]
+    for p in probes:
+        p["probe"].qc_report.blast_pass = True
+    store.save_probes(slug, probes)
+    assert not [f for f in run_qc(slug) if f[0] == "BLOCKER"]
 
 
 def test_probe_qc_blocks_unbarcoded_probes(candidates):

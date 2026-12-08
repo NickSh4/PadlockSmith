@@ -316,7 +316,6 @@ def export_path(slug: str, panel: str, kind: str, ext: str) -> Path:
 EXPORT_FORMATS = {
     "csv": ("CSV", ".csv"),
     "tsv": ("TSV", ".tsv"),
-    "idt": ("IDT order", ".csv"),
     "plate": ("IDT plates + pooling", ".csv"),
     "fasta": ("FASTA", ".fa"),
 }
@@ -441,11 +440,10 @@ def export_with_errors(
     """Write one file per panel into exports/ (plates: one order for all panels); return
     (status lines, the lines among them that are failures).
 
-    An IDT or plate export freezes the revision and snapshots the ordered probes, which drive
-    the "changed since the order" banner and its diff.
+    A plate export freezes the revision and snapshots the ordered probes, which drive the
+    "changed since the order" banner and its diff.
     """
     from export.csv_export import export_csv, export_fasta, export_tsv
-    from export.idt_export import export_idt_order
 
     live = [p for p in load_probes(slug) if p["state"] != "removed"]
     groups = {}  # panel -> the live entries to export
@@ -475,9 +473,6 @@ def export_with_errors(
                 export_csv(group, path)
             elif fmt == "tsv":
                 export_tsv(group, path)
-            elif fmt == "idt":
-                export_idt_order(group, path)
-                ordered[panel] = entries
             else:
                 export_fasta(group, path)
             lines.append(f"{panel.capitalize()} panel: {len(group)} probes → {path.name}")

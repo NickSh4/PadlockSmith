@@ -23,6 +23,16 @@ _RN_JUNCTION_UNSCORED = (
 )
 
 
+def three_prime_tail(c: ProbeCandidate) -> str:
+    """The 3'-terminal base as written in IDT notation: "rU" (chimeric) or "T" (all DNA).
+
+    An all-DNA KOD probe is the same oligo with that base as DNA; rn_bases keeps the identity.
+    """
+    if c.rn_is_dna:
+        return c.rn_bases[1:].replace("U", "T")
+    return c.rn_bases
+
+
 class ProtocolStrategy(ABC):
     """Base class for protocol-specific probe design logic."""
 
@@ -109,7 +119,7 @@ class ProtocolKOD(ProtocolStrategy):
         anchor = ANCHORS.get(c.anchor_name, ANCHORS["Anchor1"])
         # arm3 at 5'-P end, arm5 at 3' end before rN
         core = c.arm3 + c.lbar_seq + anchor.sequence + c.arm5
-        return f"/5Phos/{core} {c.rn_bases}"
+        return f"/5Phos/{core} {three_prime_tail(c)}"
 
     def validate_junction(
         self, pre_rn_base: str, post_phos_base: str, r: RestraintsProfile

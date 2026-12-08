@@ -102,11 +102,12 @@ Six sub-scores normalized to [0, 1], combined with configurable weights:
 
 ### `core/tm.py` — Thermodynamics
 
-Nearest-neighbor Tm calculation supporting three models:
+Nearest-neighbor Tm calculation:
 
-- SantaLucia (1998) unified DNA/DNA parameters
-- Sugimoto (1995) RNA/DNA hybrid parameters
+- Sugimoto (1995) RNA/DNA hybrid parameters for KOD and T4RNL2 arms
+- Allawi & SantaLucia (1997) DNA/DNA parameters (Biopython `DNA_NN3`) for SCRINSHOT arms
 - Owczarzy (2008) Mg²⁺ salt correction
+- SantaLucia (1998) unified parameters for the quick buffer-free estimate (`calc_tm`)
 
 ### `core/variants.py` — Variant Processing
 

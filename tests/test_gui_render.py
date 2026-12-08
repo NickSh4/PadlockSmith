@@ -100,6 +100,7 @@ def test_order_step_stays_done_when_only_the_revision_moved():
     probes = store.load_probes(slug)
     for p in probes:
         p["probe"].lbar_seq = "ACGT" * 5
+        p["probe"].qc_report.blast_pass = True  # as after a BLAST run, so Check is clear
     store.save_probes(slug, probes)
     store.export_project(slug, "plate")
     ordered = store.load_meta(slug)["ordered_revision"]

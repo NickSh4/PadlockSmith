@@ -1,4 +1,4 @@
-# Lab setup — getting Padlock Probe Designer running
+# Lab setup: getting Padlock Probe Designer running
 
 For lab members with access to the private repository. Takes about 15 minutes
 the first time.
@@ -13,7 +13,7 @@ the first time.
 |---|---|---|
 | Git | <https://git-scm.com/download/win> (defaults are fine) | `xcode-select --install` |
 | Python ≥ 3.11 | Miniconda: <https://docs.conda.io/en/latest/miniconda.html> | same |
-| GitHub account | <https://github.com/signup> — send your username to Nick | same |
+| GitHub account | <https://github.com/signup> (send your username to Nick) | same |
 
 You'll get an email invitation to the repository. Accept it before cloning.
 
@@ -32,8 +32,8 @@ git clone https://github.com/NickSh4/PadlockSmith.git
 cd PadlockSmith
 ```
 
-The first time, git opens a browser window to sign in to GitHub. That's it —
-no tokens to copy.
+The first time, git opens a browser window to sign in to GitHub. That's it.
+No tokens to copy.
 
 ## 3. Create an environment and install
 
@@ -63,9 +63,12 @@ Check a probe list before ordering, whether or not this tool made it:
 python tools/padlock_qc.py my_probes.csv --protocol KOD
 ```
 
-### Optional: off-target check with BLAST+
+### BLAST+ (required before ordering KOD or T4RNL2 probes)
 
-Without BLAST+ the designs still run, but arm specificity shows as unknown.
+With 15-nt arms the k-mer check cannot catch off-targets, so BLAST is the only
+transcriptome-wide check, and KOD and T4RNL2 expression and mutation panels cannot be
+ordered until the design was run with BLAST. Without BLAST+ the designs still run, but
+specificity shows as unknown. SCRINSHOT and genotyping panels only get a warning.
 
 1. Install NCBI BLAST+ from
    <https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/LATEST/> (Windows:
@@ -77,9 +80,19 @@ Without BLAST+ the designs still run, but arm specificity shows as unknown.
    Ensembl cDNA (<https://ftp.ensembl.org/pub/current_fasta/>) for Ensembl
    projects. Unzip it. With a mismatched source every probe shows off-targets
    on its own gene; the app warns you if that happens.
-3. In the project's **Settings → Specificity · BLAST+**, paste the FASTA path,
-   click **Build**, and tick **Run BLAST on design**. Building takes a few minutes once;
+3. In the project's **Design** tab, open **Specificity · BLAST+**, paste the FASTA path,
+   click **Build**, and tick **Run BLAST on design (expression and mutation panels)**. Building takes a few minutes once;
    a design run with BLAST takes minutes longer than without.
+
+## Before you order
+
+- For KOD and T4RNL2 the specificity score is not meaningful. Run BLAST against the full
+  transcriptome (see above). It is required.
+- Check paralogs and pseudogenes yourself. Make sure no two genes in a panel share a site.
+- Probe choice is not optimised for junction position, so pick several probes per gene.
+- Supply real barcodes.
+- Open the plate order file and check the rN notation and the settings before you submit
+  it to IDT.
 
 ## 5. Getting updates
 
@@ -123,9 +136,9 @@ mkdocs serve                # opens http://127.0.0.1:8000
 
 ## Problems
 
-- **`pip install -e .` says no `pyproject.toml` found** — you're not in the
+- **`pip install -e .` says no `pyproject.toml` found**. You're not in the
   repository folder. `cd` into `PadlockSmith` first.
-- **`Python version >=3.11 required`** — activate the conda environment.
-- **Genes listed as "RETRYABLE"** — NCBI/Ensembl rate-limited you or the
+- **`Python version >=3.11 required`**. Activate the conda environment.
+- **Genes listed as "RETRYABLE"**. NCBI/Ensembl rate-limited you or the
   network dropped. Those genes are *not* confirmed absent; run again.
 - Anything else: open an issue on GitHub with the error message.

@@ -148,10 +148,11 @@ Probe sequences are checked for self-complementary hairpin formation:
 
 ### Melting Temperature
 
-Tm is calculated using the nearest-neighbor method with three models:
+Tm is calculated using the nearest-neighbor method:
 
-- **SantaLucia (1998)** — DNA/DNA unified parameters (default)
-- **Sugimoto (1995)** — RNA/DNA hybrid parameters
-- **Owczarzy (2008)** — Mg²⁺ salt correction
+- **Sugimoto (1995)**: RNA/DNA hybrid parameters for KOD and T4RNL2 arms
+- **Allawi & SantaLucia (1997)**: DNA/DNA parameters (Biopython `DNA_NN3`) for SCRINSHOT arms
+- **Owczarzy (2008)**: Mg²⁺ salt correction
+- **SantaLucia (1998)**: unified parameters for the quick buffer-free estimate (`calc_tm`)
 
 Default conditions: 50 mM NaCl, 200 nM oligo concentration, following the standard SOP.

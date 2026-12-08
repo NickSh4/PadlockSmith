@@ -24,7 +24,11 @@ def _spec(r) -> dict:
     # Tm and GC were already enforced by the designer at the panel's real buffer and on the
     # whole target; the standalone tool's 50 mM per-arm checks would only add false alarms.
     return dict(
-        rn=1 if r.protocol.value in ("KOD", "T4RNL2") else 0,
+        rn=0
+        if r.protocol.value == "KOD" and r.kod_3prime == "dna"
+        else 1
+        if r.protocol.value in ("KOD", "T4RNL2")
+        else 0,
         tm=(-1e9, 1e9),
         dtm=1e9,
         gc=(0.0, 1.0),
@@ -79,13 +83,19 @@ def run_qc(slug: str) -> list[tuple[str, str, str]]:
                 )
             )
         unchecked = sum(p["probe"].qc_report.blast_pass is None for p in group)
-        if unchecked:  # the k-mer filter only compares the panel's own transcripts
+        # A 15-nt arm holds one 15-mer, so the k-mer filter can't fail it: for KOD and T4RNL2
+        # BLAST is the only off-target check. Genotyping panels never run BLAST, so they warn.
+        blocks = proto in ("KOD", "T4RNL2") and panel != "genotyping"
+        if unchecked:
             findings.append(
                 (
-                    "WARNING",
+                    "BLOCKER" if blocks else "WARNING",
                     f"{panel.capitalize()} panel: {unchecked} probe(s)",
-                    "BLAST not run: arms were compared only with the other genes in this panel, "
-                    "not with the transcriptome",
+                    "BLAST not run: nothing checked these arms against the transcriptome. "
+                    "Set up BLAST+ in the Design tab and re-run the design before ordering"
+                    if blocks
+                    else "BLAST not run: arms were compared only with the other genes in this "
+                    "panel, not with the transcriptome",
                 )
             )
     return findings
